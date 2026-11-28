@@ -8,7 +8,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
       }
     }
   </script>
@@ -112,7 +113,10 @@
     <div id="hud-left">
       <div class="hud-header">
         <div id="hud-player-label" class="hud-title">VICE NEON 6</div>
-        <button id="sound-toggle" type="button" title="Phím tắt: M">🔊 Âm thanh</button>
+        <div class="hud-toggles">
+          <button id="quality-toggle" type="button" title="Chuyển chất lượng đồ họa (Bloom & Bóng đổ)">✨ Cao</button>
+          <button id="sound-toggle" type="button" title="Phím tắt: M">🔊</button>
+        </div>
       </div>
       <div class="bar-group">
         <div class="bar-label">HP</div>

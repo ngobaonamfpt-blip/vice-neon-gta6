@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { buildViceWorld } from './world3d.js';
 import {
   WEAPONS,
@@ -12,7 +15,7 @@ import {
 
 const Audio = window.ViceAudio;
 
-// ==================== THREE.JS RENDERER & SCENE ====================
+// ==================== THREE.JS RENDERER & POST-PROCESSING (BLOOM) ====================
 const container = document.getElementById('canvas-container');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -20,19 +23,39 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.1;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1400);
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1600);
 
 const world = buildViceWorld(scene);
+
+// EffectComposer + UnrealBloomPass tạo hào quang Neon điện ảnh
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.58, // strength
+  0.55, // radius
+  0.72  // threshold
+);
+composer.addPass(bloomPass);
+
+// Tùy chọn chất lượng đồ họa: 'high' (Bloom + Bóng đổ) | 'medium' (60 FPS máy yếu)
+let graphicsQuality = localStorage.getItem('viceNeonQuality') === 'medium' ? 'medium' : 'high';
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
+});
 
 // ==================== UI & HUD DOM ====================
 const startScreen = document.getElementById('start-screen');
@@ -65,9 +88,33 @@ const wantedStars = Array.from(wantedBar.querySelectorAll('.star'));
 const missionBannerEl = document.getElementById('mission-banner');
 const toastEl = document.getElementById('toast-banner');
 const soundBtn = document.getElementById('sound-toggle');
+const qualityBtn = document.getElementById('quality-toggle');
 
 const minimapCanvas = document.getElementById('minimapCanvas');
 const mmCtx = minimapCanvas.getContext('2d');
+
+function applyGraphicsQuality() {
+  const isHigh = graphicsQuality === 'high';
+  renderer.setPixelRatio(isHigh ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+  renderer.shadowMap.enabled = isHigh;
+  world.sunLight.castShadow = isHigh;
+  qualityBtn.textContent = isHigh ? '✨ Cao' : '⚡ TB';
+  qualityBtn.classList.toggle('medium', !isHigh);
+  localStorage.setItem('viceNeonQuality', graphicsQuality);
+}
+
+applyGraphicsQuality();
+
+qualityBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  graphicsQuality = graphicsQuality === 'high' ? 'medium' : 'high';
+  applyGraphicsQuality();
+  showToast(
+    graphicsQuality === 'high' ? '✨ Đồ họa: CAO (Bloom + Đổ bóng)' : '⚡ Đồ họa: TRUNG BÌNH (Tối ưu 60 FPS)',
+    '#00f0ff',
+    2.2
+  );
+});
 
 // ==================== LEADERBOARD (API + 1.5s LOCALSTORAGE FALLBACK) ====================
 const LOCAL_LB_KEY = 'viceNeonLeaderboardV2';
@@ -180,7 +227,7 @@ async function submitScore() {
 }
 
 // ==================== GAME STATE ====================
-let gameState = 'menu'; // 'menu' | 'playing' | 'gameover'
+let gameState = 'menu';
 let selectedCharacter = 'Lucia';
 let playerName = localStorage.getItem('viceNeonPlayerName') || '';
 if (playerName) nameInput.value = playerName;
@@ -192,12 +239,12 @@ const policeCars = [];
 const bullets = [];
 const enemyBullets = [];
 const particles = [];
+const fireballs = [];
 const pickups = [];
 
 const wanted = { heat: 0, stars: 0, cooldown: 0, spawnTimer: 0 };
 const toast = { text: '', color: '#05ffa1', timer: 0 };
 
-// 3 Nhiệm vụ nhanh 3D
 const missionDefs = [
   { id: 'race', name: 'NEON STREET RACE', reward: 1500, x: 235, z: 370, color: 0x00f0ff, hex: '#00f0ff' },
   { id: 'delivery', name: 'HOTWIRE DELIVERY', reward: 1200, x: 400, z: 70, color: 0xff8a00, hex: '#ff8a00' },
@@ -213,10 +260,12 @@ const missionBeacons = missionDefs.map((m) => {
 let activeMission = null;
 let activeTargetBeacon = null;
 
-// Shared Geometries cho Particles & Bullets (tối ưu 60 FPS)
-const particleGeo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
-const bulletGeo = new THREE.BoxGeometry(0.18, 0.18, 1.4);
-const pickupGeo = new THREE.BoxGeometry(0.9, 0.55, 0.45);
+// Shared Geometries cho FX 60 FPS
+const particleGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+const shellGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.24, 6);
+const bulletGeo = new THREE.BoxGeometry(0.18, 0.18, 1.8);
+const fireballGeo = new THREE.SphereGeometry(1.2, 12, 10);
+const pickupGeo = new THREE.BoxGeometry(0.95, 0.55, 0.45);
 const pickupMat = new THREE.MeshBasicMaterial({ color: 0x05ffa1 });
 
 let camYaw = 0;
@@ -225,7 +274,7 @@ const camPos = new THREE.Vector3(235, 22, 220);
 const camLook = new THREE.Vector3(235, 2, 220);
 
 function addShake(amount) {
-  camShake = Math.min(1.4, camShake + amount);
+  camShake = Math.min(1.6, camShake + amount);
 }
 
 function showToast(text, color = '#05ffa1', duration = 3.2) {
@@ -257,10 +306,10 @@ function updateStars() {
   else wanted.stars = 0;
 }
 
-function spawnParticles3D(x, y, z, count, colorHex, speedMin, speedMax, life = 0.45, scale = 1) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 });
+function spawnParticles3D(x, y, z, count, colorHex, speedMin, speedMax, life = 0.45, scale = 1, gravity = 18) {
   for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(particleGeo, mat.clone());
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 });
+    const mesh = new THREE.Mesh(particleGeo, mat);
     mesh.position.set(x, y, z);
     mesh.scale.setScalar(scale * (0.6 + Math.random() * 0.8));
     scene.add(mesh);
@@ -269,12 +318,52 @@ function spawnParticles3D(x, y, z, count, colorHex, speedMin, speedMax, life = 0
     particles.push({
       mesh,
       vx: Math.cos(a) * spd,
-      vy: 2 + Math.random() * 7,
+      vy: gravity < 0 ? 3 + Math.random() * 5 : 2 + Math.random() * 7,
       vz: Math.sin(a) * spd,
+      gravity,
+      spin: (Math.random() - 0.5) * 10,
       life: life * (0.7 + Math.random() * 0.5),
       maxLife: life
     });
   }
+}
+
+// Vỏ đạn đồng văng ra khi bắn
+function spawnShellCasing(x, y, z, yaw) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 1 });
+  const mesh = new THREE.Mesh(shellGeo, mat);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  const rightX = -Math.cos(yaw);
+  const rightZ = Math.sin(yaw);
+  particles.push({
+    mesh,
+    vx: rightX * (4 + Math.random() * 3) + (Math.random() - 0.5),
+    vy: 3.5 + Math.random() * 2,
+    vz: rightZ * (4 + Math.random() * 3) + (Math.random() - 0.5),
+    gravity: 22,
+    spin: 16,
+    life: 0.65,
+    maxLife: 0.65
+  });
+}
+
+// Vụ nổ xe cực đại: Quả cầu lửa phình to + Khói đen bốc lên + Tia lửa + Rung camera
+function spawnVehicleExplosion(x, z) {
+  Audio.playExplosion();
+  addShake(1.4);
+
+  const fbMat = new THREE.MeshBasicMaterial({ color: 0xff8a00, transparent: true, opacity: 0.95 });
+  const fb = new THREE.Mesh(fireballGeo, fbMat);
+  fb.position.set(x, 1.5, z);
+  scene.add(fb);
+  fireballs.push({ mesh: fb, life: 0.55, maxLife: 0.55, maxScale: 6.5 });
+
+  // Tia lửa sáng rực
+  spawnParticles3D(x, 1.4, z, 22, 0xffaa00, 10, 32, 0.65, 1.4, 20);
+  spawnParticles3D(x, 1.5, z, 14, 0xff2a85, 8, 24, 0.55, 1.2, 18);
+  // Khói đen bốc cao (gravity âm)
+  spawnParticles3D(x, 2.0, z, 12, 0x221b2b, 2, 8, 1.35, 2.4, -3.5);
 }
 
 function spawnPickup(x, z, amount) {
@@ -293,6 +382,7 @@ function clearDynamicEntities() {
   for (const b of bullets) scene.remove(b.mesh);
   for (const eb of enemyBullets) scene.remove(eb.mesh);
   for (const pt of particles) scene.remove(pt.mesh);
+  for (const fb of fireballs) scene.remove(fb.mesh);
   for (const pk of pickups) scene.remove(pk.mesh);
   if (activeTargetBeacon) {
     scene.remove(activeTargetBeacon.group);
@@ -304,6 +394,7 @@ function clearDynamicEntities() {
   bullets.length = 0;
   enemyBullets.length = 0;
   particles.length = 0;
+  fireballs.length = 0;
   pickups.length = 0;
 }
 
@@ -332,7 +423,7 @@ function spawnCars() {
       vx: 0,
       vz: 0,
       yaw,
-      radius: 2.35,
+      radius: 2.4,
       driver: null,
       isDrifting: false,
       braking: false,
@@ -405,7 +496,7 @@ function spawnPoliceCar() {
         vx: 0,
         vz: 0,
         yaw,
-        radius: 2.4,
+        radius: 2.45,
         hp: 110 + wanted.stars * 20,
         maxHp: 110 + wanted.stars * 20,
         maxSpeed: 38 + boost,
@@ -462,15 +553,14 @@ function initSession() {
   camPos.set(player.x, 8, player.z - 14);
 }
 
-// Khởi tạo sẵn xe & NPC nền cho màn hình Start 3D sống động
 initSession();
 fetchLeaderboard(startLbEl);
 
-// ==================== INPUT (WASD, MOUSE RAYCAST AIM, RIGHT-CLICK ORBIT) ====================
+// ==================== INPUT ====================
 const keys = {};
 const mouseNdc = new THREE.Vector2(0, 0);
 const raycaster = new THREE.Raycaster();
-const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.2);
+const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.3);
 const aimPoint = new THREE.Vector3();
 let mouseLeftDown = false;
 let mouseRightDown = false;
@@ -523,7 +613,7 @@ renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function updateSoundBtn() {
   const muted = Audio.isMuted();
-  soundBtn.textContent = muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh';
+  soundBtn.textContent = muted ? '🔇' : '🔊';
   soundBtn.classList.toggle('muted', muted);
 }
 
@@ -602,9 +692,9 @@ function toggleVehicle() {
   if (player.vehicle) {
     const car = player.vehicle;
     const offsets = [
-      { dx: Math.cos(car.yaw) * 3.4, dz: -Math.sin(car.yaw) * 3.4 },
-      { dx: -Math.cos(car.yaw) * 3.4, dz: Math.sin(car.yaw) * 3.4 },
-      { dx: -Math.sin(car.yaw) * 4.2, dz: -Math.cos(car.yaw) * 4.2 }
+      { dx: Math.cos(car.yaw) * 3.5, dz: -Math.sin(car.yaw) * 3.5 },
+      { dx: -Math.cos(car.yaw) * 3.5, dz: Math.sin(car.yaw) * 3.5 },
+      { dx: -Math.sin(car.yaw) * 4.4, dz: -Math.cos(car.yaw) * 4.4 }
     ];
     let ex = car.x;
     let ez = car.z;
@@ -670,7 +760,7 @@ function fireWeapon() {
   for (let p = 0; p < w.pellets; p++) {
     const yaw = player.yaw + (Math.random() - 0.5) * w.spread;
     const mesh = new THREE.Mesh(bulletGeo, bMat);
-    mesh.position.set(mx, 1.28, mz);
+    mesh.position.set(mx, 1.36, mz);
     mesh.rotation.y = yaw;
     scene.add(mesh);
     bullets.push({
@@ -684,7 +774,8 @@ function fireWeapon() {
       color: w.color
     });
   }
-  spawnParticles3D(mx, 1.28, mz, 3, w.color, 4, 12, 0.14, 0.45);
+  spawnParticles3D(mx, 1.36, mz, 3, w.color, 4, 12, 0.14, 0.48);
+  spawnShellCasing(player.x + sin * 0.6, 1.4, player.z + cos * 0.6, player.yaw);
 }
 
 function setMissionBeaconTarget(x, z, colorHex) {
@@ -752,29 +843,25 @@ function failMission(reason) {
 
 // ==================== UPDATE LOOP ====================
 function update(dt, timeSec) {
-  world.updateWorld(dt, timeSec);
+  world.updateWorld(dt, timeSec, player ? player.x : 400, player ? player.z : 300);
 
-  // Xoay kim cương cột sáng nhiệm vụ
   for (const b of missionBeacons) {
     b.meshObj.diamond.rotation.y = timeSec * 2.2;
-    b.meshObj.diamond.position.y = 5.4 + Math.sin(timeSec * 3.5) * 0.6;
+    b.meshObj.diamond.position.y = 6.0 + Math.sin(timeSec * 3.5) * 0.65;
   }
   if (activeTargetBeacon) {
     activeTargetBeacon.diamond.rotation.y = timeSec * 3.2;
-    activeTargetBeacon.diamond.position.y = 5.6 + Math.sin(timeSec * 5) * 0.7;
+    activeTargetBeacon.diamond.position.y = 6.2 + Math.sin(timeSec * 5) * 0.7;
   }
 
   if (gameState !== 'playing') {
-    // Camera điện ảnh 3D lướt quanh Vice City khi ở Start/Game Over
     const angle = timeSec * 0.16;
-    camera.position.set(390 + Math.cos(angle) * 195, 72 + Math.sin(timeSec * 0.35) * 10, 300 + Math.sin(angle) * 165);
-    camera.lookAt(420, 10, 300);
+    camera.position.set(390 + Math.cos(angle) * 205, 68 + Math.sin(timeSec * 0.35) * 10, 300 + Math.sin(angle) * 170);
+    camera.lookAt(460, 14, 300);
     return;
   }
 
   if (toast.timer > 0) toast.timer -= dt;
-
-  // Xoay camera bằng Q/C nếu muốn
   if (keys['KeyQ']) camYaw += 2.0 * dt;
   if (keys['KeyC']) camYaw -= 2.0 * dt;
 
@@ -784,7 +871,7 @@ function update(dt, timeSec) {
   const right = keys['KeyD'] || keys['ArrowRight'];
   const space = keys['Space'];
 
-  // 1. Điều khiển Nhân vật đi bộ 3D
+  // 1. Nhân vật 3D với hoạt ảnh khớp hông + khớp gối
   if (player.vehicle) {
     player.x = player.vehicle.x;
     player.z = player.vehicle.z;
@@ -814,22 +901,25 @@ function update(dt, timeSec) {
       mz -= rightZ;
     }
 
-    const moving = mx !== 0 || mz !== 0;
-    if (moving) {
+    if (mx !== 0 || mz !== 0) {
       const len = Math.hypot(mx, mz);
       player.x += (mx / len) * player.speed * dt;
       player.z += (mz / len) * player.speed * dt;
       player.walkCycle += dt * 13;
-      player.meshObj.leftLeg.rotation.x = Math.sin(player.walkCycle) * 0.7;
-      player.meshObj.rightLeg.rotation.x = -Math.sin(player.walkCycle) * 0.7;
+      const swing = Math.sin(player.walkCycle);
+      player.meshObj.leftLeg.hip.rotation.x = swing * 0.65;
+      player.meshObj.leftLeg.knee.rotation.x = Math.max(0, -swing) * 0.65;
+      player.meshObj.rightLeg.hip.rotation.x = -swing * 0.65;
+      player.meshObj.rightLeg.knee.rotation.x = Math.max(0, swing) * 0.65;
     } else {
-      player.meshObj.leftLeg.rotation.x *= 0.8;
-      player.meshObj.rightLeg.rotation.x *= 0.8;
+      player.meshObj.leftLeg.hip.rotation.x *= 0.8;
+      player.meshObj.leftLeg.knee.rotation.x *= 0.8;
+      player.meshObj.rightLeg.hip.rotation.x *= 0.8;
+      player.meshObj.rightLeg.knee.rotation.x *= 0.8;
     }
 
     world.resolveCircleCollision(player, player.radius, 0);
 
-    // Raycast chuột lên mặt phẳng đất để ngắm bắn 3D chuẩn xác
     raycaster.setFromCamera(mouseNdc, camera);
     if (raycaster.ray.intersectPlane(aimPlane, aimPoint)) {
       player.yaw = Math.atan2(aimPoint.x - player.x, aimPoint.z - player.z);
@@ -842,13 +932,14 @@ function update(dt, timeSec) {
     if (player.muzzleTimer > 0) {
       player.muzzleTimer -= dt;
       player.meshObj.muzzleFlash.visible = true;
+      player.meshObj.muzzleFlash.rotation.z += dt * 30;
     } else {
       player.meshObj.muzzleFlash.visible = false;
     }
     if (mouseLeftDown && player.fireCooldown <= 0) fireWeapon();
   }
 
-  // 2. Vật lý Siêu xe 3D + Drift + Khói lốp 3D
+  // 2. Vật lý Siêu xe 3D + Drift tia lửa điện & khói lốp
   for (const car of cars) {
     const fx = Math.sin(car.yaw);
     const fz = Math.cos(car.yaw);
@@ -911,27 +1002,26 @@ function update(dt, timeSec) {
     car.x += car.vx * dt;
     car.z += car.vz * dt;
 
-    // Quay 4 bánh xe theo tốc độ
-    for (const w of car.meshObj.wheels) {
-      w.rotation.x += fwdSpd * dt * 1.6;
-    }
-    car.meshObj.tailMat.color.setHex(car.braking ? 0xff1744 : 0x6b0c3b);
+    for (const w of car.meshObj.wheels) w.rotation.x += fwdSpd * dt * 1.75;
+    car.meshObj.tailMat.color.setHex(car.braking ? 0xff1744 : 0x800c3b);
 
-    // Khói lốp 3D khi Drift
-    if (car.isDrifting && Math.random() < 0.6) {
-      spawnParticles3D(car.x - nfx * 2.1, 0.35, car.z - nfz * 2.1, 1, 0xd8c8ff, 1, 4, 0.42, 1.15);
+    // Khói lốp & tia lửa điện bay ra từ 2 bánh sau khi Drift
+    if (car.isDrifting && Math.random() < 0.7) {
+      const rearX = car.x - nfx * 2.2;
+      const rearZ = car.z - nfz * 2.2;
+      spawnParticles3D(rearX + nrx * 1.1, 0.35, rearZ + nrz * 1.1, 1, 0xd8c8ff, 1, 4, 0.45, 1.2, -1.5);
+      spawnParticles3D(rearX - nrx * 1.1, 0.35, rearZ - nrz * 1.1, 1, 0xffe66d, 5, 12, 0.22, 0.45, 16);
     }
 
     const spdBefore = Math.hypot(car.vx, car.vz);
     if (world.resolveCircleCollision(car, car.radius, 0.35) && spdBefore > 20) {
-      spawnParticles3D(car.x, 1.0, car.z, 7, 0xffe66d, 5, 16, 0.3, 0.7);
+      spawnParticles3D(car.x, 1.0, car.z, 8, 0xffe66d, 5, 16, 0.3, 0.7);
       if (car.driver) {
-        addShake(Math.min(0.8, spdBefore * 0.015));
+        addShake(Math.min(0.85, spdBefore * 0.015));
         Audio.playImpact(0.6);
       }
     }
 
-    // Tông văng vật thể đường phố 3D
     for (const p of world.props) {
       const dx = p.x - car.x;
       const dz = p.z - car.z;
@@ -949,7 +1039,6 @@ function update(dt, timeSec) {
     car.meshObj.group.rotation.y = car.yaw;
   }
 
-  // Va chạm xe <-> xe
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i];
@@ -979,22 +1068,21 @@ function update(dt, timeSec) {
     }
   }
 
-  // 3. Đạn 3D của người chơi
+  // 3. Đạn 3D
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     b.x += b.vx * dt;
     b.z += b.vz * dt;
     b.life -= dt;
-    b.mesh.position.set(b.x, 1.28, b.z);
-
+    b.mesh.position.set(b.x, 1.36, b.z);
     if (b.life <= 0 || world.pointInSolid(b.x, b.z, 0.3)) {
-      spawnParticles3D(b.x, 1.28, b.z, 4, b.color, 4, 14, 0.2, 0.5);
+      spawnParticles3D(b.x, 1.36, b.z, 5, b.color, 4, 14, 0.22, 0.55);
       scene.remove(b.mesh);
       bullets.splice(i, 1);
     }
   }
 
-  // 4. NPC 3D đi bộ
+  // 4. NPC 3D
   for (let i = npcs.length - 1; i >= 0; i--) {
     const n = npcs[i];
     if (n.panicTimer > 0) {
@@ -1046,7 +1134,7 @@ function update(dt, timeSec) {
       }
     }
     if (killed) {
-      spawnParticles3D(n.x, 1.1, n.z, 9, 0xff2a55, 4, 14, 0.38, 0.75);
+      spawnParticles3D(n.x, 1.1, n.z, 10, 0xff2a55, 4, 14, 0.38, 0.75);
       spawnPickup(n.x, n.z, 35 + Math.floor(Math.random() * 45));
       addWantedHeat(13);
       alertNpcs(n.x, n.z, 65);
@@ -1059,7 +1147,7 @@ function update(dt, timeSec) {
     if (fresh) npcs.push(fresh);
   }
 
-  // 5. Truy nã & AI Xe Cảnh sát 3D
+  // 5. Truy nã & AI Xe Cảnh sát 3D (có PointLight thực chiếu sáng tòa nhà)
   if (wanted.stars > 0) {
     wanted.spawnTimer -= dt;
     if (policeCars.length < wanted.stars && wanted.spawnTimer <= 0) {
@@ -1126,17 +1214,18 @@ function update(dt, timeSec) {
 
     if (world.resolveCircleCollision(cop, cop.radius, 0.45)) cop.yaw += 0.6;
 
-    // Đèn còi xanh/đỏ nhấp nháy 3D
-    cop.meshObj.redLightMat.color.setHex(sirenFlash ? 0xff1744 : 0x440011);
-    cop.meshObj.blueLightMat.color.setHex(!sirenFlash ? 0x00b0ff : 0x001a44);
+    // Đèn còi xanh/đỏ + PointLight hắt ánh sáng lên các tòa nhà xung quanh
+    cop.meshObj.redLightMat.color.setHex(sirenFlash ? 0xff1744 : 0x33000d);
+    cop.meshObj.blueLightMat.color.setHex(!sirenFlash ? 0x00b0ff : 0x001533);
     cop.meshObj.sirenGlowMat.color.setHex(sirenFlash ? 0xff1744 : 0x00b0ff);
-    cop.meshObj.sirenGlowMat.opacity = wanted.stars > 0 ? 0.28 : 0;
-    for (const w of cop.meshObj.wheels) w.rotation.x += spd * dt * 1.4;
+    cop.meshObj.sirenGlowMat.opacity = wanted.stars > 0 ? 0.3 : 0;
+    cop.meshObj.sirenPointLight.color.setHex(sirenFlash ? 0xff1744 : 0x00b0ff);
+    cop.meshObj.sirenPointLight.intensity = wanted.stars > 0 && graphicsQuality === 'high' ? 18 : 0;
 
+    for (const w of cop.meshObj.wheels) w.rotation.x += spd * dt * 1.5;
     cop.meshObj.group.position.set(cop.x, 0, cop.z);
     cop.meshObj.group.rotation.y = cop.yaw;
 
-    // Va chạm với xe hoặc người chơi
     if (player.vehicle) {
       const pc = player.vehicle;
       const cdx = pc.x - cop.x;
@@ -1161,8 +1250,8 @@ function update(dt, timeSec) {
           cop.hp -= relSpd * 0.65;
           damagePlayer(4);
           Audio.playImpact(0.6);
-          addShake(0.4);
-          spawnParticles3D((pc.x + cop.x) / 2, 1.0, (pc.z + cop.z) / 2, 6, 0x00f0ff, 4, 15, 0.25, 0.65);
+          addShake(0.45);
+          spawnParticles3D((pc.x + cop.x) / 2, 1.0, (pc.z + cop.z) / 2, 7, 0x00f0ff, 4, 15, 0.25, 0.65);
         }
       }
     } else if (dist < cop.radius + player.radius + 0.4 && spd > 10) {
@@ -1173,14 +1262,13 @@ function update(dt, timeSec) {
       addShake(0.5);
     }
 
-    // Cảnh sát nổ súng từ 2★
     if (wanted.stars >= 2 && dist < 76) {
       cop.fireCooldown -= dt;
       if (cop.fireCooldown <= 0) {
         cop.fireCooldown = Math.max(0.55, 1.55 - wanted.stars * 0.2);
         const aim = Math.atan2(player.x - cop.x, player.z - cop.z) + (Math.random() - 0.5) * 0.14;
         const ebMesh = new THREE.Mesh(bulletGeo, new THREE.MeshBasicMaterial({ color: 0xff2a55 }));
-        ebMesh.position.set(cop.x + Math.sin(aim) * 2.5, 1.3, cop.z + Math.cos(aim) * 2.5);
+        ebMesh.position.set(cop.x + Math.sin(aim) * 2.5, 1.35, cop.z + Math.cos(aim) * 2.5);
         ebMesh.rotation.y = aim;
         scene.add(ebMesh);
         enemyBullets.push({
@@ -1196,28 +1284,24 @@ function update(dt, timeSec) {
       }
     }
 
-    // Trúng đạn người chơi
     for (let bIdx = bullets.length - 1; bIdx >= 0; bIdx--) {
       const b = bullets[bIdx];
       if (Math.hypot(b.x - cop.x, b.z - cop.z) < cop.radius + 0.7) {
         cop.hp -= b.damage;
         addWantedHeat(2.5);
-        spawnParticles3D(b.x, 1.2, b.z, 5, 0xffe66d, 4, 15, 0.24, 0.6);
+        spawnParticles3D(b.x, 1.25, b.z, 5, 0xffe66d, 4, 15, 0.24, 0.6);
         scene.remove(b.mesh);
         bullets.splice(bIdx, 1);
         if (cop.hp <= 0) break;
       }
     }
 
-    if (cop.hp < cop.maxHp * 0.4 && Math.random() < 0.3) {
-      spawnParticles3D(cop.x, 1.5, cop.z, 1, 0x3b3048, 1, 4, 0.5, 1.2);
+    if (cop.hp < cop.maxHp * 0.4 && Math.random() < 0.35) {
+      spawnParticles3D(cop.x, 1.6, cop.z, 1, 0x2a2233, 1, 4, 0.65, 1.3, -2.5);
     }
 
     if (cop.hp <= 0) {
-      Audio.playExplosion();
-      addShake(1.1);
-      spawnParticles3D(cop.x, 1.2, cop.z, 20, 0xff8a00, 8, 28, 0.65, 1.5);
-      spawnParticles3D(cop.x, 1.4, cop.z, 12, 0xff2a85, 6, 22, 0.55, 1.2);
+      spawnVehicleExplosion(cop.x, cop.z);
       spawnPickup(cop.x, cop.z, 180);
       player.copsBusted++;
       addWantedHeat(16);
@@ -1233,7 +1317,7 @@ function update(dt, timeSec) {
     eb.x += eb.vx * dt;
     eb.z += eb.vz * dt;
     eb.life -= dt;
-    eb.mesh.position.set(eb.x, 1.3, eb.z);
+    eb.mesh.position.set(eb.x, 1.35, eb.z);
     if (eb.life <= 0 || world.pointInSolid(eb.x, eb.z, 0.3)) {
       scene.remove(eb.mesh);
       enemyBullets.splice(i, 1);
@@ -1242,8 +1326,8 @@ function update(dt, timeSec) {
     const hitR = player.vehicle ? player.vehicle.radius : player.radius + 0.5;
     if (Math.hypot(eb.x - player.x, eb.z - player.z) < hitR) {
       damagePlayer(player.vehicle ? eb.damage * 0.5 : eb.damage);
-      spawnParticles3D(eb.x, 1.2, eb.z, 5, 0xff2a55, 3, 12, 0.2, 0.6);
-      addShake(0.25);
+      spawnParticles3D(eb.x, 1.25, eb.z, 5, 0xff2a55, 3, 12, 0.2, 0.6);
+      addShake(0.28);
       scene.remove(eb.mesh);
       enemyBullets.splice(i, 1);
     }
@@ -1304,14 +1388,35 @@ function update(dt, timeSec) {
     }
   }
 
-  // 9. Hạt hiệu ứng 3D
+  // 9. Quả cầu lửa nổ phình to & Hạt 3D
+  for (let i = fireballs.length - 1; i >= 0; i--) {
+    const fb = fireballs[i];
+    fb.life -= dt;
+    const progress = 1 - Math.max(0, fb.life / fb.maxLife);
+    fb.mesh.scale.setScalar(1 + progress * fb.maxScale);
+    fb.mesh.material.opacity = Math.max(0, (1 - progress) * 0.9);
+    if (fb.life <= 0) {
+      scene.remove(fb.mesh);
+      fb.mesh.material.dispose();
+      fireballs.splice(i, 1);
+    }
+  }
+
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.life -= dt;
-    p.vy -= 18 * dt;
+    p.vy -= p.gravity * dt;
     p.mesh.position.x += p.vx * dt;
-    p.mesh.position.y = Math.max(0.15, p.mesh.position.y + p.vy * dt);
+    p.mesh.position.y += p.vy * dt;
+    if (p.mesh.position.y < 0.14 && p.gravity > 0) {
+      p.mesh.position.y = 0.14;
+      p.vy *= -0.35;
+      p.vx *= 0.6;
+      p.vz *= 0.6;
+    }
     p.mesh.position.z += p.vz * dt;
+    p.mesh.rotation.x += p.spin * dt;
+    p.mesh.rotation.y += p.spin * dt;
     p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
     if (p.life <= 0) {
       scene.remove(p.mesh);
@@ -1320,18 +1425,17 @@ function update(dt, timeSec) {
     }
   }
 
-  // 10. Âm thanh Web Audio liên tục
+  // 10. Âm thanh Web Audio
   const policeProx = wanted.stars > 0 && closestCop < 175 ? Math.max(0, 1 - closestCop / 175) : 0;
   const drvSpd = player.vehicle ? Math.hypot(player.vehicle.vx, player.vehicle.vz) * 8.5 : null;
   Audio.updateLoops(timeSec, drvSpd, !!(player.vehicle && player.vehicle.isDrifting), policeProx);
 
-  // Kiểm tra Game Over
   if (player.hp <= 0) {
     triggerGameOver();
     return;
   }
 
-  // 11. Camera Góc Nhìn Thứ 3 mượt mà (Third-Person GTA)
+  // 11. Camera Góc Nhìn Thứ 3
   if (player.vehicle && !mouseRightDown) {
     let diff = player.vehicle.yaw - camYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1357,7 +1461,6 @@ function update(dt, timeSec) {
   camLook.lerp(new THREE.Vector3(player.x + Math.sin(camYaw) * 4, 1.8, player.z + Math.cos(camYaw) * 4), 1 - Math.exp(-10 * dt));
   camera.lookAt(camLook);
 
-  // 12. Cập nhật HUD & Mini-map 2D
   updateHUD(timeSec, bannerText);
   drawMiniMap(timeSec);
 }
@@ -1422,13 +1525,11 @@ function drawMiniMap(timeSec) {
   mmCtx.fillStyle = '#140a29';
   mmCtx.fillRect(0, 0, mmW, mmH);
 
-  // Bãi biển & Biển
   mmCtx.fillStyle = '#e6b163';
   mmCtx.fillRect(world.BEACH_X * sx, 0, (world.WATER_X - world.BEACH_X) * sx, mmH);
   mmCtx.fillStyle = '#0088b8';
   mmCtx.fillRect(world.WATER_X * sx, 0, (world.WORLD_W - world.WATER_X) * sx, mmH);
 
-  // Đường phố
   mmCtx.fillStyle = '#3a3552';
   for (const rx of world.VERTICAL_ROADS) {
     mmCtx.fillRect((rx - world.ROAD_W / 2) * sx, 0, world.ROAD_W * sx, mmH);
@@ -1437,19 +1538,16 @@ function drawMiniMap(timeSec) {
     mmCtx.fillRect(0, (rz - world.ROAD_W / 2) * sz, world.BEACH_X * sx, world.ROAD_W * sz);
   }
 
-  // Tòa nhà
   mmCtx.fillStyle = 'rgba(255, 42, 133, 0.48)';
   for (const b of world.buildings) {
     mmCtx.fillRect(b.x * sx, b.z * sz, b.w * sx, b.d * sz);
   }
 
-  // Siêu xe
   for (const c of cars) {
     mmCtx.fillStyle = c === player.vehicle ? '#ffffff' : c.hex;
     mmCtx.fillRect(c.x * sx - 2, c.z * sz - 2, 4, 4);
   }
 
-  // Điểm nhiệm vụ
   if (!activeMission) {
     for (const m of missionDefs) {
       mmCtx.fillStyle = m.hex;
@@ -1465,14 +1563,12 @@ function drawMiniMap(timeSec) {
     mmCtx.fill();
   }
 
-  // Cảnh sát nhấp nháy
   const flash = Math.floor(timeSec * 8) % 2 === 0;
   mmCtx.fillStyle = flash ? '#ff1744' : '#00b0ff';
   for (const cop of policeCars) {
     mmCtx.fillRect(cop.x * sx - 2.5, cop.z * sz - 2.5, 5, 5);
   }
 
-  // Người chơi
   mmCtx.save();
   mmCtx.translate(player.x * sx, player.z * sz);
   mmCtx.rotate(-player.yaw + Math.PI / 2);
@@ -1486,7 +1582,7 @@ function drawMiniMap(timeSec) {
   mmCtx.restore();
 }
 
-// ==================== MAIN 60 FPS ANIMATION LOOP ====================
+// ==================== MAIN 60 FPS RENDER LOOP ====================
 let lastTime = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
@@ -1494,7 +1590,12 @@ function animate(now) {
   lastTime = now;
 
   update(dt, now * 0.001);
-  renderer.render(scene, camera);
+
+  if (graphicsQuality === 'high') {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 requestAnimationFrame(animate);
