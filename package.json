@@ -1,0 +1,16 @@
+{
+  "name": "vice-neon-gta6",
+  "version": "0.1.0",
+  "description": "Top-down 2D/2.5D open-world Vice City Neon web game inspired by GTA 6 (Zero-Asset)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
