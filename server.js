@@ -14,11 +14,11 @@ const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'leaderboard.json');
 
 const SEED_LEADERBOARD = [
-  { name: 'Lucia V.', character: 'Lucia', cash: 8450, copsBusted: 12, missionsDone: 4, date: '2026-11-28' },
-  { name: 'Jason M.', character: 'Jason', cash: 6900, copsBusted: 9, missionsDone: 3, date: '2026-11-28' },
-  { name: 'Tommy 86', character: 'Jason', cash: 5200, copsBusted: 7, missionsDone: 2, date: '2026-11-28' },
-  { name: 'Neon Drift', character: 'Lucia', cash: 3800, copsBusted: 5, missionsDone: 2, date: '2026-11-28' },
-  { name: 'Miami Ghost', character: 'Jason', cash: 2400, copsBusted: 3, missionsDone: 1, date: '2026-11-28' }
+  { name: 'Vice_King', character: 'Jason', cash: 25000, copsBusted: 24, missionsDone: 9, date: '2026-11-28' },
+  { name: 'Lucia_Vibes', character: 'Lucia', cash: 18500, copsBusted: 18, missionsDone: 7, date: '2026-11-28' },
+  { name: 'Jason_Duval', character: 'Jason', cash: 14200, copsBusted: 15, missionsDone: 6, date: '2026-11-28' },
+  { name: 'Tommy_V', character: 'Jason', cash: 9800, copsBusted: 11, missionsDone: 4, date: '2026-11-28' },
+  { name: 'Neon_Drifter', character: 'Lucia', cash: 5000, copsBusted: 6, missionsDone: 2, date: '2026-11-28' }
 ];
 
 let leaderboard = [...SEED_LEADERBOARD];

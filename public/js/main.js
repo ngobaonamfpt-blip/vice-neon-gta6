@@ -103,21 +103,31 @@
       .join('');
   }
 
-  const LOCAL_LB_KEY = 'viceNeonLeaderboardV1';
+  const LOCAL_LB_KEY = 'viceNeonLeaderboardV2';
   const DEFAULT_LOCAL_LB = [
-    { name: 'Lucia V.', character: 'Lucia', cash: 8450, copsBusted: 12, missionsDone: 4 },
-    { name: 'Jason M.', character: 'Jason', cash: 6900, copsBusted: 9, missionsDone: 3 },
-    { name: 'Tommy 86', character: 'Jason', cash: 5200, copsBusted: 7, missionsDone: 2 },
-    { name: 'Neon Drift', character: 'Lucia', cash: 3800, copsBusted: 5, missionsDone: 2 },
-    { name: 'Miami Ghost', character: 'Jason', cash: 2400, copsBusted: 3, missionsDone: 1 }
+    { name: 'Vice_King', character: 'Jason', cash: 25000, copsBusted: 24, missionsDone: 9 },
+    { name: 'Lucia_Vibes', character: 'Lucia', cash: 18500, copsBusted: 18, missionsDone: 7 },
+    { name: 'Jason_Duval', character: 'Jason', cash: 14200, copsBusted: 15, missionsDone: 6 },
+    { name: 'Tommy_V', character: 'Jason', cash: 9800, copsBusted: 11, missionsDone: 4 },
+    { name: 'Neon_Drifter', character: 'Lucia', cash: 5000, copsBusted: 6, missionsDone: 2 }
   ];
+
+  function fetchWithTimeout(url, options = {}, timeoutMs = 1500) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
 
   function getLocalLeaderboard() {
     try {
       const saved = JSON.parse(localStorage.getItem(LOCAL_LB_KEY));
       if (Array.isArray(saved) && saved.length > 0) return saved;
     } catch {}
-    return [...DEFAULT_LOCAL_LB];
+    const seeded = DEFAULT_LOCAL_LB.map((item) => ({ ...item }));
+    try {
+      localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(seeded));
+    } catch {}
+    return seeded;
   }
 
   function saveLocalScore(entry) {
@@ -128,15 +138,17 @@
     try {
       localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(top10));
     } catch {}
-    return { leaderboard: top10, rank: top10.indexOf(entry) + 1 || null };
+    const rank = top10.indexOf(entry) + 1;
+    return { leaderboard: top10, rank: rank > 0 ? rank : null };
   }
 
   async function fetchLeaderboard(targetEl = startLbEl) {
     try {
-      const res = await fetch('/api/leaderboard');
+      const res = await fetchWithTimeout('/api/leaderboard', {}, 1500);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
-      renderLeaderboard(targetEl, data.leaderboard || []);
+      if (!Array.isArray(data.leaderboard)) throw new Error('Invalid payload');
+      renderLeaderboard(targetEl, data.leaderboard);
     } catch {
       renderLeaderboard(targetEl, getLocalLeaderboard());
     }
@@ -151,27 +163,32 @@
       missionsDone: player.missionsDone
     };
     try {
-      const res = await fetch('/api/leaderboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+      const res = await fetchWithTimeout(
+        '/api/leaderboard',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        1500
+      );
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
-      renderLeaderboard(gameoverLbEl, data.leaderboard || []);
-      renderLeaderboard(startLbEl, data.leaderboard || []);
+      if (!Array.isArray(data.leaderboard)) throw new Error('Invalid payload');
+      renderLeaderboard(gameoverLbEl, data.leaderboard);
+      renderLeaderboard(startLbEl, data.leaderboard);
       if (data.rank) {
         wastedRankMsg.textContent = `🏆 Thành tích của ${payload.name} đã lên hạng #${data.rank} Vice City!`;
       } else {
-        wastedRankMsg.textContent = 'Đã gửi thành tích! Kiếm thêm tiền để lọt vào Top 10!';
+        wastedRankMsg.textContent = 'Đã lưu thành tích! Kiếm thêm tiền để lọt vào Top 10!';
       }
     } catch {
       const localRes = saveLocalScore(payload);
       renderLeaderboard(gameoverLbEl, localRes.leaderboard);
       renderLeaderboard(startLbEl, localRes.leaderboard);
       wastedRankMsg.textContent = localRes.rank
-        ? `🏆 Đã lưu thành tích: Hạng #${localRes.rank} (Local Top 10)!`
-        : 'Đã lưu thành tích! Kiếm thêm tiền để lọt Top 10!';
+        ? `🏆 Thành tích của ${payload.name} đã lên hạng #${localRes.rank} Vice City!`
+        : 'Đã lưu thành tích! Kiếm thêm tiền để lọt vào Top 10!';
     }
   }
 
