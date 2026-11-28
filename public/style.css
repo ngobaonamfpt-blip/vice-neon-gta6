@@ -23,30 +23,186 @@ body {
   cursor: crosshair;
 }
 
-#stage-banner {
+/* HUD Góc trên trái */
+#hud-left {
   position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  background: rgba(15, 6, 32, 0.82);
-  border: 1px solid rgba(255, 42, 133, 0.6);
-  border-radius: 999px;
-  box-shadow: 0 0 18px rgba(255, 42, 133, 0.35);
-  font-size: 13px;
-  letter-spacing: 0.5px;
+  top: 16px;
+  left: 16px;
+  width: 245px;
+  padding: 12px 14px;
+  background: rgba(13, 6, 28, 0.78);
+  border: 1px solid rgba(255, 42, 133, 0.55);
+  border-radius: 12px;
+  box-shadow: 0 0 18px rgba(255, 42, 133, 0.25);
   pointer-events: none;
 }
 
-#stage-banner .badge {
-  background: linear-gradient(90deg, #ff2a85, #ff8a00);
-  color: #fff;
-  font-weight: 700;
+.hud-title {
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 1.5px;
+  background: linear-gradient(90deg, #ff2a85, #00f0ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 8px;
+}
+
+.bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.bar-label {
+  width: 44px;
   font-size: 11px;
-  padding: 3px 9px;
+  font-weight: 700;
+  color: #cbbbe6;
+}
+
+.bar-track {
+  flex: 1;
+  height: 9px;
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
-  letter-spacing: 1px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.12s ease;
+}
+
+.bar-fill.hp {
+  background: linear-gradient(90deg, #ff2a55, #ff6b9d);
+  box-shadow: 0 0 8px #ff2a85;
+}
+
+.bar-fill.armor {
+  background: linear-gradient(90deg, #00b4d8, #00f0ff);
+  box-shadow: 0 0 8px #00f0ff;
+}
+
+.hud-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+}
+
+#hud-cash {
+  color: #05ffa1;
+  font-weight: 800;
+  text-shadow: 0 0 8px rgba(5, 255, 161, 0.45);
+}
+
+#hud-weapon {
+  color: #ffe66d;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* Sao truy nã góc trên phải */
+#wanted-bar {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  display: flex;
+  gap: 6px;
+  padding: 5px 12px;
+  background: rgba(13, 6, 28, 0.78);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+#wanted-bar .star {
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.2);
+  transition: color 0.2s, text-shadow 0.2s;
+}
+
+#wanted-bar .star.active {
+  color: #ffe66d;
+  text-shadow: 0 0 10px #ff8a00;
+}
+
+/* Đồng hồ tốc độ xe */
+#hud-speed {
+  display: none;
+  position: fixed;
+  bottom: 54px;
+  right: 20px;
+  padding: 8px 14px;
+  background: rgba(13, 6, 28, 0.84);
+  border: 1px solid rgba(0, 240, 255, 0.6);
+  border-radius: 10px;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+#hud-speed .car-name {
+  color: #ff9be0;
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+#hud-speed .kmh {
+  color: #00f0ff;
+  font-weight: 800;
+}
+
+#hud-speed .drift-tag {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #ff2a85;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Gợi ý tương tác */
+#action-prompt {
+  position: fixed;
+  bottom: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  background: rgba(13, 6, 28, 0.85);
+  border: 1px solid rgba(255, 230, 109, 0.65);
+  border-radius: 999px;
+  color: #ffe66d;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+/* Thanh phím điều khiển */
+#controls-bar {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  padding: 6px 16px;
+  background: rgba(13, 6, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  font-size: 12px;
+  color: #cbbbe6;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#controls-bar b {
+  color: #00f0ff;
 }

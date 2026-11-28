@@ -1,88 +1,453 @@
+// Main Game Loop — Stage 2: Core Gameplay (Map, Player, Shooting, Drift Vehicles, HUD & Mini-map)
 (() => {
+  const Map = window.ViceMap;
+  const Ent = window.ViceEntities;
+
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
-  let width = 0;
-  let height = 0;
-  let time = 0;
+  // HUD DOM elements
+  const hpFill = document.getElementById('hp-fill');
+  const armorFill = document.getElementById('armor-fill');
+  const cashEl = document.getElementById('hud-cash');
+  const weaponEl = document.getElementById('hud-weapon');
+  const promptEl = document.getElementById('action-prompt');
+  const speedEl = document.getElementById('hud-speed');
+
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
 
   function resize() {
-    width = window.innerWidth;
-    height = window.innerHeight;
-    canvas.width = width;
-    canvas.height = height;
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    canvas.width = viewW;
+    canvas.height = viewH;
   }
-
   window.addEventListener('resize', resize);
   resize();
 
-  function render(timestamp) {
-    time = timestamp * 0.001;
+  // Trạng thái thế giới
+  const player = Ent.createPlayer(920, 860);
+  const cars = Ent.spawnInitialCars();
+  const bullets = [];
+  const particles = [];
+  const skidMarks = [];
 
-    // Nền đêm Vice City Synthwave
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#0d0420');
-    bgGrad.addColorStop(0.55, '#1b0836');
-    bgGrad.addColorStop(1, '#2b0b3f');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
+  const cam = {
+    x: player.x - viewW / 2,
+    y: player.y - viewH / 2,
+    shake: 0
+  };
 
-    // Lưới neon chuyển động nhẹ (test 60 FPS loop)
-    const gridSize = 60;
-    const offset = (time * 24) % gridSize;
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.14)';
-    ctx.lineWidth = 1;
-
-    ctx.beginPath();
-    for (let x = offset; x < width; x += gridSize) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-    }
-    for (let y = offset; y < height; y += gridSize) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-    }
-    ctx.stroke();
-
-    // Mặt trời hoàng hôn Vice City ở giữa
-    const cx = width / 2;
-    const cy = height / 2 - 20;
-    const sunRadius = Math.min(width, height) * 0.16;
-
-    const sunGrad = ctx.createLinearGradient(cx, cy - sunRadius, cx, cy + sunRadius);
-    sunGrad.addColorStop(0, '#ffe66d');
-    sunGrad.addColorStop(0.5, '#ff6b6b');
-    sunGrad.addColorStop(1, '#ff2a85');
-
-    ctx.save();
-    ctx.shadowColor = '#ff2a85';
-    ctx.shadowBlur = 40;
-    ctx.fillStyle = sunGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, sunRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Tiêu đề neon
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    ctx.font = '900 56px "Segoe UI", system-ui, sans-serif';
-    ctx.shadowColor = '#00f0ff';
-    ctx.shadowBlur = 22;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('VICE NEON 6', cx, cy);
-
-    ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
-    ctx.shadowColor = '#ff2a85';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = '#ff9be0';
-    ctx.fillText('CHẶNG 1: KHUNG DỰ ÁN ĐÃ SẴN SÀNG — CHUẨN BỊ VÀO CHẶNG 2', cx, cy + 48);
-    ctx.restore();
-
-    requestAnimationFrame(render);
+  function addShake(amount) {
+    cam.shake = Math.min(18, cam.shake + amount);
   }
 
-  requestAnimationFrame(render);
+  // Input
+  const keys = {};
+  const mouse = { x: viewW / 2, y: viewH / 2, down: false };
+
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    keys[code] = true;
+
+    if (code === 'KeyF' || code === 'KeyE') {
+      toggleVehicle();
+    } else if (code === 'Digit1') {
+      player.weaponIndex = 0;
+    } else if (code === 'Digit2') {
+      player.weaponIndex = 1;
+    } else if (code === 'Digit3') {
+      player.weaponIndex = 2;
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0) mouse.down = true;
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouse.down = false;
+  });
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function getControls() {
+    return {
+      up: keys['KeyW'] || keys['ArrowUp'],
+      down: keys['KeyS'] || keys['ArrowDown'],
+      left: keys['KeyA'] || keys['ArrowLeft'],
+      right: keys['KeyD'] || keys['ArrowRight'],
+      space: keys['Space']
+    };
+  }
+
+  function findNearestCar(maxDist = 82) {
+    let best = null;
+    let bestDist = maxDist;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      const d = Math.hypot(c.x - player.x, c.y - player.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function toggleVehicle() {
+    if (player.vehicle) {
+      // Xuống xe: đặt nhân vật bên hông trái hoặc phải xe, tránh kẹt tường
+      const car = player.vehicle;
+      const sideOffsets = [
+        { dx: -Math.sin(car.angle) * 34, dy: Math.cos(car.angle) * 34 },
+        { dx: Math.sin(car.angle) * 34, dy: -Math.cos(car.angle) * 34 },
+        { dx: -Math.cos(car.angle) * 40, dy: -Math.sin(car.angle) * 40 }
+      ];
+      let exitX = car.x;
+      let exitY = car.y;
+      for (const off of sideOffsets) {
+        if (!Map.pointInSolid(car.x + off.dx, car.y + off.dy, player.radius + 2)) {
+          exitX = car.x + off.dx;
+          exitY = car.y + off.dy;
+          break;
+        }
+      }
+      car.driver = null;
+      player.vehicle = null;
+      player.x = exitX;
+      player.y = exitY;
+      player.vx = 0;
+      player.vy = 0;
+    } else {
+      const nearest = findNearestCar(84);
+      if (nearest) {
+        nearest.driver = player;
+        player.vehicle = nearest;
+        player.x = nearest.x;
+        player.y = nearest.y;
+      }
+    }
+  }
+
+  function fireWeapon() {
+    const w = Ent.WEAPONS[player.weaponIndex];
+    player.fireCooldown = w.fireRate;
+    player.muzzleTimer = 0.055;
+    addShake(w.shake);
+
+    const muzzleX = player.x + Math.cos(player.angle) * 20;
+    const muzzleY = player.y + Math.sin(player.angle) * 20;
+
+    for (let p = 0; p < w.pellets; p++) {
+      const ang = player.angle + (Math.random() - 0.5) * w.spread;
+      bullets.push({
+        x: muzzleX,
+        y: muzzleY,
+        vx: Math.cos(ang) * w.speed,
+        vy: Math.sin(ang) * w.speed,
+        life: 0.9,
+        damage: w.damage,
+        color: w.color
+      });
+    }
+    Ent.spawnParticles(particles, muzzleX, muzzleY, 4, w.color, 60, 180, 0.08, 0.16, 2.2);
+  }
+
+  function update(dt) {
+    const controls = getControls();
+
+    // 1. Cập nhật nhân vật hoặc xe đang lái
+    if (player.vehicle) {
+      player.x = player.vehicle.x;
+      player.y = player.vehicle.y;
+      player.angle = player.vehicle.angle;
+    } else {
+      let mx = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+      let my = (controls.down ? 1 : 0) - (controls.up ? 1 : 0);
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        mx /= len;
+        my /= len;
+        player.x += mx * player.speed * dt;
+        player.y += my * player.speed * dt;
+        player.walkCycle += dt * 13;
+      }
+      Map.resolveCircleCollision(player, player.radius, 0);
+
+      // Xoay nhân vật theo con trỏ chuột trên tọa độ bản đồ
+      const worldMouseX = mouse.x + cam.x;
+      const worldMouseY = mouse.y + cam.y;
+      player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+
+      // Bắn súng
+      if (player.fireCooldown > 0) player.fireCooldown -= dt;
+      if (player.muzzleTimer > 0) player.muzzleTimer -= dt;
+      if (mouse.down && player.fireCooldown <= 0) {
+        fireWeapon();
+      }
+    }
+
+    // 2. Cập nhật vật lý toàn bộ xe ô tô
+    for (let i = 0; i < cars.length; i++) {
+      Ent.updateCarPhysics(cars[i], controls, dt, Map, particles, skidMarks, addShake);
+    }
+    Ent.resolveCarToCarCollisions(cars, particles);
+
+    // 3. Cập nhật vật thể đường phố (props)
+    Map.updateProps(dt);
+
+    // 4. Cập nhật đạn
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+
+      if (b.life <= 0 || Map.pointInSolid(b.x, b.y, 2)) {
+        Ent.spawnParticles(particles, b.x, b.y, 6, b.color, 50, 200, 0.1, 0.25, 2.5);
+        bullets.splice(i, 1);
+        continue;
+      }
+
+      // Đạn trúng xe đậu gần đó -> tóe tia lửa
+      let hit = false;
+      for (let cIdx = 0; cIdx < cars.length; cIdx++) {
+        const car = cars[cIdx];
+        if (car === player.vehicle) continue;
+        if (Math.hypot(b.x - car.x, b.y - car.y) < car.radius) {
+          Ent.spawnParticles(particles, b.x, b.y, 8, '#ffe66d', 70, 220, 0.12, 0.28, 2.5);
+          car.vx += b.vx * 0.02;
+          car.vy += b.vy * 0.02;
+          hit = true;
+          break;
+        }
+      }
+      if (hit) bullets.splice(i, 1);
+    }
+
+    // 5. Cập nhật hạt hiệu ứng & vệt bánh xe
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.pow(0.15, dt);
+      p.vy *= Math.pow(0.15, dt);
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = skidMarks.length - 1; i >= 0; i--) {
+      skidMarks[i].life -= dt;
+      if (skidMarks[i].life <= 0) skidMarks.splice(i, 1);
+    }
+
+    // 6. Camera mượt + look-ahead khi lái xe
+    let lookX = 0;
+    let lookY = 0;
+    if (player.vehicle) {
+      lookX = player.vehicle.vx * 0.22;
+      lookY = player.vehicle.vy * 0.22;
+    }
+    const targetX = player.x + lookX - viewW / 2;
+    const targetY = player.y + lookY - viewH / 2;
+    const smooth = 1 - Math.exp(-8 * dt);
+    cam.x += (targetX - cam.x) * smooth;
+    cam.y += (targetY - cam.y) * smooth;
+
+    cam.x = Math.max(0, Math.min(Map.WORLD_W - viewW, cam.x));
+    cam.y = Math.max(0, Math.min(Map.WORLD_H - viewH, cam.y));
+
+    if (cam.shake > 0) {
+      cam.shake = Math.max(0, cam.shake - dt * 28);
+    }
+
+    updateHUD();
+  }
+
+  function updateHUD() {
+    hpFill.style.width = `${(player.hp / player.maxHp) * 100}%`;
+    armorFill.style.width = `${(player.armor / player.maxArmor) * 100}%`;
+    cashEl.textContent = `$${player.cash.toLocaleString()}`;
+
+    const w = Ent.WEAPONS[player.weaponIndex];
+    weaponEl.textContent = `[${w.id}] ${w.name}`;
+
+    if (player.vehicle) {
+      const kmh = Math.round(Math.hypot(player.vehicle.vx, player.vehicle.vy) * 0.34);
+      speedEl.style.display = 'block';
+      speedEl.innerHTML = `<span class="car-name">${player.vehicle.name}</span> <span class="kmh">${kmh} KM/H</span> ${
+        player.vehicle.isDrifting ? '<span class="drift-tag">DRIFT!</span>' : ''
+      }`;
+      promptEl.textContent = 'Nhấn [F] hoặc [E] để xuống xe  •  Giữ [SPACE] để Drift';
+      promptEl.style.opacity = '0.9';
+    } else {
+      speedEl.style.display = 'none';
+      const near = findNearestCar(84);
+      if (near) {
+        promptEl.textContent = `Nhấn [F] hoặc [E] để lái ${near.name}`;
+        promptEl.style.opacity = '1';
+      } else {
+        promptEl.style.opacity = '0';
+      }
+    }
+  }
+
+  function drawMiniMap() {
+    const mmW = 192;
+    const mmH = 144;
+    const pad = 18;
+    const x0 = viewW - mmW - pad;
+    const y0 = 56;
+    const sx = mmW / Map.WORLD_W;
+    const sy = mmH / Map.WORLD_H;
+
+    ctx.save();
+    // Khung mini-map neon
+    ctx.fillStyle = 'rgba(13, 6, 28, 0.85)';
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, mmW, mmH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.roundRect(x0 + 1, y0 + 1, mmW - 2, mmH - 2, 9);
+    ctx.clip();
+
+    // Bãi biển & Biển trên mini-map
+    ctx.fillStyle = '#e8b365';
+    ctx.fillRect(x0 + Map.BEACH_X * sx, y0, (Map.WATER_X - Map.BEACH_X) * sx, mmH);
+    ctx.fillStyle = '#0088b8';
+    ctx.fillRect(x0 + Map.WATER_X * sx, y0, (Map.WORLD_W - Map.WATER_X) * sx, mmH);
+
+    // Đường phố
+    ctx.fillStyle = '#3a3552';
+    for (const rx of Map.VERTICAL_ROADS) {
+      ctx.fillRect(x0 + (rx - Map.ROAD_W / 2) * sx, y0, Map.ROAD_W * sx, mmH);
+    }
+    for (const ry of Map.HORIZONTAL_ROADS) {
+      ctx.fillRect(x0, y0 + (ry - Map.ROAD_W / 2) * sy, Map.BEACH_X * sx, Map.ROAD_W * sy);
+    }
+
+    // Tòa nhà
+    ctx.fillStyle = 'rgba(255, 42, 133, 0.42)';
+    for (let i = 0; i < Map.buildings.length; i++) {
+      const b = Map.buildings[i];
+      ctx.fillRect(x0 + b.x * sx, y0 + b.y * sy, b.w * sx, b.h * sy);
+    }
+
+    // Xe cộ
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      ctx.fillStyle = c === player.vehicle ? '#ffffff' : c.color;
+      ctx.fillRect(x0 + c.x * sx - 2, y0 + c.y * sy - 2, 4, 4);
+    }
+
+    // Vị trí & hướng người chơi
+    const px = x0 + player.x * sx;
+    const py = y0 + player.y * sy;
+    ctx.translate(px, py);
+    ctx.rotate(player.angle);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(-4, -4);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function render(timeSec) {
+    ctx.clearRect(0, 0, viewW, viewH);
+
+    const shakeX = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+    const shakeY = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+
+    ctx.save();
+    ctx.translate(-Math.round(cam.x + shakeX), -Math.round(cam.y + shakeY));
+
+    // 1. Nền đường, bãi biển, sóng biển
+    Map.drawGround(ctx, cam, viewW, viewH, timeSec);
+
+    // 2. Vệt bánh xe drift
+    for (let i = 0; i < skidMarks.length; i++) {
+      const s = skidMarks[i];
+      ctx.fillStyle = `rgba(12, 8, 18, ${Math.min(0.45, s.life * 0.12)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Vật thể đường phố
+    Map.drawProps(ctx);
+
+    // 4. Xe ô tô
+    for (let i = 0; i < cars.length; i++) {
+      Ent.drawCar(ctx, cars[i]);
+    }
+
+    // 5. Nhân vật
+    Ent.drawPlayer(ctx, player);
+
+    // 6. Đạn Neon
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
+      ctx.save();
+      ctx.strokeStyle = b.color;
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 7. Hạt tia lửa / khói drift
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 8. Tòa nhà 2.5D & tán dừa (vẽ sau để tạo chiều sâu)
+    Map.drawBuildingsAndCanopy(ctx, cam, viewW, viewH, timeSec);
+
+    ctx.restore();
+
+    // 9. Mini-map cố định góc trên bên phải
+    drawMiniMap();
+  }
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    update(dt);
+    render(now * 0.001);
+
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
 })();

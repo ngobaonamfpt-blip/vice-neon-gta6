@@ -16,7 +16,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     game: 'VICE NEON 6',
-    stage: 1,
+    stage: 2,
     timestamp: new Date().toISOString()
   });
 });
