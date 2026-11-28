@@ -1,7 +1,9 @@
-// Main Game Loop — Stage 2: Core Gameplay (Map, Player, Shooting, Drift Vehicles, HUD & Mini-map)
+// Main Game Loop — Stage 3: Core Gameplay + Police AI + Mini-Missions + Web Audio API
 (() => {
   const Map = window.ViceMap;
   const Ent = window.ViceEntities;
+  const Audio = window.ViceAudio;
+  const AI = window.ViceAI;
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
@@ -13,6 +15,11 @@
   const weaponEl = document.getElementById('hud-weapon');
   const promptEl = document.getElementById('action-prompt');
   const speedEl = document.getElementById('hud-speed');
+  const wantedBar = document.getElementById('wanted-bar');
+  const wantedStars = Array.from(wantedBar.querySelectorAll('.star'));
+  const missionBannerEl = document.getElementById('mission-banner');
+  const toastEl = document.getElementById('toast-banner');
+  const soundBtn = document.getElementById('sound-toggle');
 
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
@@ -26,12 +33,13 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // Trạng thái thế giới
+  // Khởi tạo trạng thái thế giới
   const player = Ent.createPlayer(920, 860);
   const cars = Ent.spawnInitialCars();
   const bullets = [];
   const particles = [];
   const skidMarks = [];
+  AI.initNpcs();
 
   const cam = {
     x: player.x - viewW / 2,
@@ -43,11 +51,26 @@
     cam.shake = Math.min(18, cam.shake + amount);
   }
 
+  // Nút Bật / Tắt âm thanh (Web Audio API)
+  function updateSoundButton() {
+    const muted = Audio.isMuted();
+    soundBtn.textContent = muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh';
+    soundBtn.classList.toggle('muted', muted);
+  }
+
+  soundBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Audio.unlock();
+    Audio.toggleMute();
+    updateSoundButton();
+  });
+
   // Input
   const keys = {};
   const mouse = { x: viewW / 2, y: viewH / 2, down: false };
 
   window.addEventListener('keydown', (e) => {
+    Audio.unlock();
     const code = e.code;
     keys[code] = true;
 
@@ -59,6 +82,9 @@
       player.weaponIndex = 1;
     } else if (code === 'Digit3') {
       player.weaponIndex = 2;
+    } else if (code === 'KeyM') {
+      Audio.toggleMute();
+      updateSoundButton();
     }
   });
 
@@ -72,6 +98,7 @@
   });
 
   canvas.addEventListener('mousedown', (e) => {
+    Audio.unlock();
     if (e.button === 0) mouse.down = true;
   });
 
@@ -107,7 +134,6 @@
 
   function toggleVehicle() {
     if (player.vehicle) {
-      // Xuống xe: đặt nhân vật bên hông trái hoặc phải xe, tránh kẹt tường
       const car = player.vehicle;
       const sideOffsets = [
         { dx: -Math.sin(car.angle) * 34, dy: Math.cos(car.angle) * 34 },
@@ -145,6 +171,8 @@
     player.fireCooldown = w.fireRate;
     player.muzzleTimer = 0.055;
     addShake(w.shake);
+    Audio.playGunshot(w.id);
+    AI.alertNearbyNpcs(player.x, player.y, 340);
 
     const muzzleX = player.x + Math.cos(player.angle) * 20;
     const muzzleY = player.y + Math.sin(player.angle) * 20;
@@ -164,10 +192,10 @@
     Ent.spawnParticles(particles, muzzleX, muzzleY, 4, w.color, 60, 180, 0.08, 0.16, 2.2);
   }
 
-  function update(dt) {
+  function update(dt, timeSec) {
     const controls = getControls();
 
-    // 1. Cập nhật nhân vật hoặc xe đang lái
+    // 1. Nhân vật hoặc xe đang lái
     if (player.vehicle) {
       player.x = player.vehicle.x;
       player.y = player.vehicle.y;
@@ -185,12 +213,10 @@
       }
       Map.resolveCircleCollision(player, player.radius, 0);
 
-      // Xoay nhân vật theo con trỏ chuột trên tọa độ bản đồ
       const worldMouseX = mouse.x + cam.x;
       const worldMouseY = mouse.y + cam.y;
       player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
 
-      // Bắn súng
       if (player.fireCooldown > 0) player.fireCooldown -= dt;
       if (player.muzzleTimer > 0) player.muzzleTimer -= dt;
       if (mouse.down && player.fireCooldown <= 0) {
@@ -198,16 +224,16 @@
       }
     }
 
-    // 2. Cập nhật vật lý toàn bộ xe ô tô
+    // 2. Vật lý xe dân sự/thể thao
     for (let i = 0; i < cars.length; i++) {
       Ent.updateCarPhysics(cars[i], controls, dt, Map, particles, skidMarks, addShake);
     }
     Ent.resolveCarToCarCollisions(cars, particles);
 
-    // 3. Cập nhật vật thể đường phố (props)
+    // 3. Vật thể đường phố
     Map.updateProps(dt);
 
-    // 4. Cập nhật đạn
+    // 4. Đạn người chơi (tường & xe đậu)
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
       b.x += b.vx * dt;
@@ -220,7 +246,6 @@
         continue;
       }
 
-      // Đạn trúng xe đậu gần đó -> tóe tia lửa
       let hit = false;
       for (let cIdx = 0; cIdx < cars.length; cIdx++) {
         const car = cars[cIdx];
@@ -236,7 +261,15 @@
       if (hit) bullets.splice(i, 1);
     }
 
-    // 5. Cập nhật hạt hiệu ứng & vệt bánh xe
+    // 5. AI Cảnh sát, NPC, Nhiệm vụ & Âm thanh liên tục
+    AI.update(dt, player, cars, bullets, particles, addShake, timeSec);
+
+    // Kiểm tra người chơi hết máu (Chặng 3 hồi sinh nhanh, Chặng 4 sẽ lên màn Game Over + Leaderboard)
+    if (player.hp <= 0) {
+      AI.resetOnDeath(player);
+    }
+
+    // 6. Hạt & vệt bánh xe
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -252,7 +285,7 @@
       if (skidMarks[i].life <= 0) skidMarks.splice(i, 1);
     }
 
-    // 6. Camera mượt + look-ahead khi lái xe
+    // 7. Camera mượt
     let lookX = 0;
     let lookY = 0;
     if (player.vehicle) {
@@ -272,10 +305,10 @@
       cam.shake = Math.max(0, cam.shake - dt * 28);
     }
 
-    updateHUD();
+    updateHUD(timeSec);
   }
 
-  function updateHUD() {
+  function updateHUD(timeSec) {
     hpFill.style.width = `${(player.hp / player.maxHp) * 100}%`;
     armorFill.style.width = `${(player.armor / player.maxArmor) * 100}%`;
     cashEl.textContent = `$${player.cash.toLocaleString()}`;
@@ -283,6 +316,34 @@
     const w = Ent.WEAPONS[player.weaponIndex];
     weaponEl.textContent = `[${w.id}] ${w.name}`;
 
+    // Cập nhật Sao truy nã nhấp nháy
+    const flash = Math.floor(timeSec * 6) % 2 === 0;
+    wantedBar.classList.toggle('alert', player.wanted > 0 && flash);
+    for (let i = 0; i < wantedStars.length; i++) {
+      wantedStars[i].classList.toggle('active', i < player.wanted);
+    }
+
+    // Banner nhiệm vụ
+    const banner = AI.getMissionBanner();
+    if (banner) {
+      missionBannerEl.style.display = 'block';
+      missionBannerEl.textContent = banner;
+    } else {
+      missionBannerEl.style.display = 'none';
+    }
+
+    // Thông báo Toast
+    const toast = AI.getToast();
+    if (toast.timer > 0) {
+      toastEl.style.opacity = '1';
+      toastEl.style.borderColor = toast.color;
+      toastEl.style.color = toast.color;
+      toastEl.textContent = toast.text;
+    } else {
+      toastEl.style.opacity = '0';
+    }
+
+    // Tốc độ xe & gợi ý F/E
     if (player.vehicle) {
       const kmh = Math.round(Math.hypot(player.vehicle.vx, player.vehicle.vy) * 0.34);
       speedEl.style.display = 'block';
@@ -303,7 +364,7 @@
     }
   }
 
-  function drawMiniMap() {
+  function drawMiniMap(timeSec) {
     const mmW = 192;
     const mmH = 144;
     const pad = 18;
@@ -313,9 +374,8 @@
     const sy = mmH / Map.WORLD_H;
 
     ctx.save();
-    // Khung mini-map neon
     ctx.fillStyle = 'rgba(13, 6, 28, 0.85)';
-    ctx.strokeStyle = '#00f0ff';
+    ctx.strokeStyle = player.wanted > 0 && Math.floor(timeSec * 6) % 2 === 0 ? '#ff1744' : '#00f0ff';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(x0, y0, mmW, mmH, 10);
@@ -326,7 +386,7 @@
     ctx.roundRect(x0 + 1, y0 + 1, mmW - 2, mmH - 2, 9);
     ctx.clip();
 
-    // Bãi biển & Biển trên mini-map
+    // Bãi biển & Biển
     ctx.fillStyle = '#e8b365';
     ctx.fillRect(x0 + Map.BEACH_X * sx, y0, (Map.WATER_X - Map.BEACH_X) * sx, mmH);
     ctx.fillStyle = '#0088b8';
@@ -348,14 +408,17 @@
       ctx.fillRect(x0 + b.x * sx, y0 + b.y * sy, b.w * sx, b.h * sy);
     }
 
-    // Xe cộ
+    // Xe cộ dân sự
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       ctx.fillStyle = c === player.vehicle ? '#ffffff' : c.color;
       ctx.fillRect(x0 + c.x * sx - 2, y0 + c.y * sy - 2, 4, 4);
     }
 
-    // Vị trí & hướng người chơi
+    // Điểm nhiệm vụ & Xe cảnh sát trên Mini-map
+    AI.drawOnMiniMap(ctx, x0, y0, sx, sy, timeSec);
+
+    // Người chơi
     const px = x0 + player.x * sx;
     const py = y0 + player.y * sy;
     ctx.translate(px, py);
@@ -395,15 +458,18 @@
     // 3. Vật thể đường phố
     Map.drawProps(ctx);
 
-    // 4. Xe ô tô
+    // 4. Vòng sáng nhiệm vụ, tiền rơi, NPC, Xe cảnh sát & Đạn cảnh sát
+    AI.drawWorldOverlay(ctx, timeSec);
+
+    // 5. Xe thể thao người chơi có thể lái
     for (let i = 0; i < cars.length; i++) {
       Ent.drawCar(ctx, cars[i]);
     }
 
-    // 5. Nhân vật
+    // 6. Nhân vật người chơi
     Ent.drawPlayer(ctx, player);
 
-    // 6. Đạn Neon
+    // 7. Đạn người chơi
     for (let i = 0; i < bullets.length; i++) {
       const b = bullets[i];
       ctx.save();
@@ -418,7 +484,7 @@
       ctx.restore();
     }
 
-    // 7. Hạt tia lửa / khói drift
+    // 8. Hạt hiệu ứng (lửa nổ, tia lửa, khói)
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -429,13 +495,13 @@
     }
     ctx.globalAlpha = 1;
 
-    // 8. Tòa nhà 2.5D & tán dừa (vẽ sau để tạo chiều sâu)
+    // 9. Tòa nhà 2.5D & tán dừa
     Map.drawBuildingsAndCanopy(ctx, cam, viewW, viewH, timeSec);
 
     ctx.restore();
 
-    // 9. Mini-map cố định góc trên bên phải
-    drawMiniMap();
+    // 10. Mini-map
+    drawMiniMap(timeSec);
   }
 
   let lastTime = performance.now();
@@ -443,8 +509,9 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    update(dt);
-    render(now * 0.001);
+    const timeSec = now * 0.001;
+    update(dt, timeSec);
+    render(timeSec);
 
     requestAnimationFrame(loop);
   }
