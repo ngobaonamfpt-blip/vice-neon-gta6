@@ -1,4 +1,4 @@
-// Main Game Loop — Stage 3: Core Gameplay + Police AI + Mini-Missions + Web Audio API
+// Main Game Loop — Stage 4: Start Screen, Lucia/Jason, Wasted Screen & Leaderboard API
 (() => {
   const Map = window.ViceMap;
   const Ent = window.ViceEntities;
@@ -8,7 +8,27 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
-  // HUD DOM elements
+  // Screens & UI elements
+  const startScreen = document.getElementById('start-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const gameHud = document.getElementById('game-hud');
+
+  const nameInput = document.getElementById('player-name-input');
+  const charButtons = Array.from(document.querySelectorAll('.char-card'));
+  const startBtn = document.getElementById('btn-start-game');
+  const refreshLbBtn = document.getElementById('btn-refresh-lb');
+  const startLbEl = document.getElementById('start-leaderboard');
+
+  const wastedRankMsg = document.getElementById('wasted-rank-msg');
+  const statCashEl = document.getElementById('stat-cash');
+  const statCopsEl = document.getElementById('stat-cops');
+  const statMissionsEl = document.getElementById('stat-missions');
+  const gameoverLbEl = document.getElementById('gameover-leaderboard');
+  const playAgainBtn = document.getElementById('btn-play-again');
+  const backMenuBtn = document.getElementById('btn-back-menu');
+
+  // In-game HUD elements
+  const hudPlayerLabel = document.getElementById('hud-player-label');
   const hpFill = document.getElementById('hp-fill');
   const armorFill = document.getElementById('armor-fill');
   const cashEl = document.getElementById('hud-cash');
@@ -33,9 +53,15 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // Khởi tạo trạng thái thế giới
-  const player = Ent.createPlayer(920, 860);
-  const cars = Ent.spawnInitialCars();
+  // Trạng thái game: 'menu' | 'playing' | 'gameover'
+  let gameState = 'menu';
+  let selectedCharacter = 'Lucia';
+  let playerName = localStorage.getItem('viceNeonPlayerName') || '';
+  if (playerName) nameInput.value = playerName;
+
+  // Thực thể thế giới
+  let player = Ent.createPlayer(920, 860, selectedCharacter);
+  let cars = Ent.spawnInitialCars();
   const bullets = [];
   const particles = [];
   const skidMarks = [];
@@ -51,7 +77,133 @@
     cam.shake = Math.min(18, cam.shake + amount);
   }
 
-  // Nút Bật / Tắt âm thanh (Web Audio API)
+  // ==================== LEADERBOARD API ====================
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderLeaderboard(container, list) {
+    if (!list || list.length === 0) {
+      container.innerHTML = '<div class="lb-empty">Chưa có dữ liệu bảng xếp hạng.</div>';
+      return;
+    }
+    container.innerHTML = list
+      .map(
+        (item, idx) => `
+        <div class="lb-row ${idx === 0 ? 'top1' : ''}">
+          <span class="lb-rank">#${idx + 1}</span>
+          <span class="lb-name">${escapeHtml(item.name)}</span>
+          <span class="lb-char">${escapeHtml(item.character || 'Lucia')} • 🚓${item.copsBusted || 0}</span>
+          <span class="lb-cash">$${Number(item.cash || 0).toLocaleString()}</span>
+        </div>`
+      )
+      .join('');
+  }
+
+  async function fetchLeaderboard(targetEl = startLbEl) {
+    try {
+      const res = await fetch('/api/leaderboard');
+      const data = await res.json();
+      renderLeaderboard(targetEl, data.leaderboard || []);
+    } catch {
+      targetEl.innerHTML = '<div class="lb-empty">Không thể kết nối server bảng xếp hạng.</div>';
+    }
+  }
+
+  async function submitScore() {
+    try {
+      const res = await fetch('/api/leaderboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: playerName || 'Vice Runner',
+          character: selectedCharacter,
+          cash: player.cash,
+          copsBusted: player.copsBusted,
+          missionsDone: player.missionsDone
+        })
+      });
+      const data = await res.json();
+      renderLeaderboard(gameoverLbEl, data.leaderboard || []);
+      renderLeaderboard(startLbEl, data.leaderboard || []);
+      if (data.rank) {
+        wastedRankMsg.textContent = `🏆 Thành tích của ${playerName || 'Vice Runner'} đã lên hạng #${data.rank} Vice City!`;
+      } else {
+        wastedRankMsg.textContent = 'Đã gửi thành tích! Kiếm thêm tiền để lọt vào Top 10!';
+      }
+    } catch {
+      wastedRankMsg.textContent = 'Không thể lưu điểm lúc này (mất kết nối server).';
+    }
+  }
+
+  // ==================== START / RESTART / GAME OVER ====================
+  charButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      charButtons.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedCharacter = btn.dataset.char === 'Jason' ? 'Jason' : 'Lucia';
+    });
+  });
+
+  function startNewSession() {
+    Audio.unlock();
+    playerName = nameInput.value.trim().slice(0, 18) || 'Vice Runner';
+    localStorage.setItem('viceNeonPlayerName', playerName);
+
+    player = Ent.createPlayer(920, 860, selectedCharacter);
+    cars = Ent.spawnInitialCars();
+    bullets.length = 0;
+    particles.length = 0;
+    skidMarks.length = 0;
+    AI.fullReset();
+
+    cam.x = Math.max(0, Math.min(Map.WORLD_W - viewW, player.x - viewW / 2));
+    cam.y = Math.max(0, Math.min(Map.WORLD_H - viewH, player.y - viewH / 2));
+    cam.shake = 0;
+
+    hudPlayerLabel.textContent = `${playerName} (${selectedCharacter})`;
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    gameHud.classList.remove('hidden');
+    gameState = 'playing';
+  }
+
+  function triggerGameOver() {
+    gameState = 'gameover';
+    mouse.down = false;
+    Audio.updateLoops(0, null, false, 0);
+    Audio.playFail();
+
+    statCashEl.textContent = `$${player.cash.toLocaleString()}`;
+    statCopsEl.textContent = String(player.copsBusted);
+    statMissionsEl.textContent = String(player.missionsDone);
+    wastedRankMsg.textContent = 'Đang gửi điểm lên bảng xếp hạng...';
+
+    gameHud.classList.add('hidden');
+    gameoverScreen.classList.remove('hidden');
+    submitScore();
+  }
+
+  startBtn.addEventListener('click', startNewSession);
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startNewSession();
+  });
+  refreshLbBtn.addEventListener('click', () => fetchLeaderboard(startLbEl));
+  playAgainBtn.addEventListener('click', startNewSession);
+  backMenuBtn.addEventListener('click', () => {
+    gameoverScreen.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    gameState = 'menu';
+    fetchLeaderboard(startLbEl);
+  });
+
+  // Tải bảng xếp hạng ngay khi mở game
+  fetchLeaderboard(startLbEl);
+
+  // ==================== ÂM THANH & ĐIỀU KHIỂN ====================
   function updateSoundButton() {
     const muted = Audio.isMuted();
     soundBtn.textContent = muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh';
@@ -65,11 +217,11 @@
     updateSoundButton();
   });
 
-  // Input
   const keys = {};
   const mouse = { x: viewW / 2, y: viewH / 2, down: false };
 
   window.addEventListener('keydown', (e) => {
+    if (gameState !== 'playing') return;
     Audio.unlock();
     const code = e.code;
     keys[code] = true;
@@ -98,6 +250,7 @@
   });
 
   canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'playing') return;
     Audio.unlock();
     if (e.button === 0) mouse.down = true;
   });
@@ -192,7 +345,17 @@
     Ent.spawnParticles(particles, muzzleX, muzzleY, 4, w.color, 60, 180, 0.08, 0.16, 2.2);
   }
 
+  // ==================== UPDATE & RENDER ====================
   function update(dt, timeSec) {
+    if (gameState !== 'playing') {
+      // Camera lướt nhẹ ngắm thành phố Vice City & bãi biển khi đang ở màn hình Start
+      const panX = 1650 + Math.cos(timeSec * 0.22) * 520 - viewW / 2;
+      const panY = 1150 + Math.sin(timeSec * 0.18) * 380 - viewH / 2;
+      cam.x = Math.max(0, Math.min(Map.WORLD_W - viewW, panX));
+      cam.y = Math.max(0, Math.min(Map.WORLD_H - viewH, panY));
+      return;
+    }
+
     const controls = getControls();
 
     // 1. Nhân vật hoặc xe đang lái
@@ -224,7 +387,7 @@
       }
     }
 
-    // 2. Vật lý xe dân sự/thể thao
+    // 2. Vật lý xe thể thao
     for (let i = 0; i < cars.length; i++) {
       Ent.updateCarPhysics(cars[i], controls, dt, Map, particles, skidMarks, addShake);
     }
@@ -233,7 +396,7 @@
     // 3. Vật thể đường phố
     Map.updateProps(dt);
 
-    // 4. Đạn người chơi (tường & xe đậu)
+    // 4. Đạn người chơi
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
       b.x += b.vx * dt;
@@ -261,12 +424,12 @@
       if (hit) bullets.splice(i, 1);
     }
 
-    // 5. AI Cảnh sát, NPC, Nhiệm vụ & Âm thanh liên tục
+    // 5. AI Cảnh sát, NPC, Nhiệm vụ & Âm thanh
     AI.update(dt, player, cars, bullets, particles, addShake, timeSec);
 
-    // Kiểm tra người chơi hết máu (Chặng 3 hồi sinh nhanh, Chặng 4 sẽ lên màn Game Over + Leaderboard)
     if (player.hp <= 0) {
-      AI.resetOnDeath(player);
+      triggerGameOver();
+      return;
     }
 
     // 6. Hạt & vệt bánh xe
@@ -316,14 +479,12 @@
     const w = Ent.WEAPONS[player.weaponIndex];
     weaponEl.textContent = `[${w.id}] ${w.name}`;
 
-    // Cập nhật Sao truy nã nhấp nháy
     const flash = Math.floor(timeSec * 6) % 2 === 0;
     wantedBar.classList.toggle('alert', player.wanted > 0 && flash);
     for (let i = 0; i < wantedStars.length; i++) {
       wantedStars[i].classList.toggle('active', i < player.wanted);
     }
 
-    // Banner nhiệm vụ
     const banner = AI.getMissionBanner();
     if (banner) {
       missionBannerEl.style.display = 'block';
@@ -332,7 +493,6 @@
       missionBannerEl.style.display = 'none';
     }
 
-    // Thông báo Toast
     const toast = AI.getToast();
     if (toast.timer > 0) {
       toastEl.style.opacity = '1';
@@ -343,7 +503,6 @@
       toastEl.style.opacity = '0';
     }
 
-    // Tốc độ xe & gợi ý F/E
     if (player.vehicle) {
       const kmh = Math.round(Math.hypot(player.vehicle.vx, player.vehicle.vy) * 0.34);
       speedEl.style.display = 'block';
@@ -365,6 +524,8 @@
   }
 
   function drawMiniMap(timeSec) {
+    if (gameState !== 'playing') return;
+
     const mmW = 192;
     const mmH = 144;
     const pad = 18;
@@ -386,13 +547,11 @@
     ctx.roundRect(x0 + 1, y0 + 1, mmW - 2, mmH - 2, 9);
     ctx.clip();
 
-    // Bãi biển & Biển
     ctx.fillStyle = '#e8b365';
     ctx.fillRect(x0 + Map.BEACH_X * sx, y0, (Map.WATER_X - Map.BEACH_X) * sx, mmH);
     ctx.fillStyle = '#0088b8';
     ctx.fillRect(x0 + Map.WATER_X * sx, y0, (Map.WORLD_W - Map.WATER_X) * sx, mmH);
 
-    // Đường phố
     ctx.fillStyle = '#3a3552';
     for (const rx of Map.VERTICAL_ROADS) {
       ctx.fillRect(x0 + (rx - Map.ROAD_W / 2) * sx, y0, Map.ROAD_W * sx, mmH);
@@ -401,24 +560,20 @@
       ctx.fillRect(x0, y0 + (ry - Map.ROAD_W / 2) * sy, Map.BEACH_X * sx, Map.ROAD_W * sy);
     }
 
-    // Tòa nhà
     ctx.fillStyle = 'rgba(255, 42, 133, 0.42)';
     for (let i = 0; i < Map.buildings.length; i++) {
       const b = Map.buildings[i];
       ctx.fillRect(x0 + b.x * sx, y0 + b.y * sy, b.w * sx, b.h * sy);
     }
 
-    // Xe cộ dân sự
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       ctx.fillStyle = c === player.vehicle ? '#ffffff' : c.color;
       ctx.fillRect(x0 + c.x * sx - 2, y0 + c.y * sy - 2, 4, 4);
     }
 
-    // Điểm nhiệm vụ & Xe cảnh sát trên Mini-map
     AI.drawOnMiniMap(ctx, x0, y0, sx, sy, timeSec);
 
-    // Người chơi
     const px = x0 + player.x * sx;
     const py = y0 + player.y * sy;
     ctx.translate(px, py);
@@ -443,10 +598,8 @@
     ctx.save();
     ctx.translate(-Math.round(cam.x + shakeX), -Math.round(cam.y + shakeY));
 
-    // 1. Nền đường, bãi biển, sóng biển
     Map.drawGround(ctx, cam, viewW, viewH, timeSec);
 
-    // 2. Vệt bánh xe drift
     for (let i = 0; i < skidMarks.length; i++) {
       const s = skidMarks[i];
       ctx.fillStyle = `rgba(12, 8, 18, ${Math.min(0.45, s.life * 0.12)})`;
@@ -455,21 +608,17 @@
       ctx.fill();
     }
 
-    // 3. Vật thể đường phố
     Map.drawProps(ctx);
-
-    // 4. Vòng sáng nhiệm vụ, tiền rơi, NPC, Xe cảnh sát & Đạn cảnh sát
     AI.drawWorldOverlay(ctx, timeSec);
 
-    // 5. Xe thể thao người chơi có thể lái
     for (let i = 0; i < cars.length; i++) {
       Ent.drawCar(ctx, cars[i]);
     }
 
-    // 6. Nhân vật người chơi
-    Ent.drawPlayer(ctx, player);
+    if (gameState === 'playing') {
+      Ent.drawPlayer(ctx, player);
+    }
 
-    // 7. Đạn người chơi
     for (let i = 0; i < bullets.length; i++) {
       const b = bullets[i];
       ctx.save();
@@ -484,7 +633,6 @@
       ctx.restore();
     }
 
-    // 8. Hạt hiệu ứng (lửa nổ, tia lửa, khói)
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -495,12 +643,10 @@
     }
     ctx.globalAlpha = 1;
 
-    // 9. Tòa nhà 2.5D & tán dừa
     Map.drawBuildingsAndCanopy(ctx, cam, viewW, viewH, timeSec);
 
     ctx.restore();
 
-    // 10. Mini-map
     drawMiniMap(timeSec);
   }
 

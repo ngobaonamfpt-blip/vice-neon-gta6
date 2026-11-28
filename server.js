@@ -1,27 +1,105 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 
-// Middleware parse JSON cho API (Leaderboard ở Chặng 4)
-app.use(express.json());
-
-// Phục vụ toàn bộ file tĩnh của game từ thư mục public/
+app.use(express.json({ limit: '16kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Lưu bảng xếp hạng Top 10 (kết hợp bộ nhớ RAM + file JSON an toàn cho Railway)
+const DATA_DIR = path.join(__dirname, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'leaderboard.json');
+
+const SEED_LEADERBOARD = [
+  { name: 'Lucia V.', character: 'Lucia', cash: 8450, copsBusted: 12, missionsDone: 4, date: '2026-11-28' },
+  { name: 'Jason M.', character: 'Jason', cash: 6900, copsBusted: 9, missionsDone: 3, date: '2026-11-28' },
+  { name: 'Tommy 86', character: 'Jason', cash: 5200, copsBusted: 7, missionsDone: 2, date: '2026-11-28' },
+  { name: 'Neon Drift', character: 'Lucia', cash: 3800, copsBusted: 5, missionsDone: 2, date: '2026-11-28' },
+  { name: 'Miami Ghost', character: 'Jason', cash: 2400, copsBusted: 3, missionsDone: 1, date: '2026-11-28' }
+];
+
+let leaderboard = [...SEED_LEADERBOARD];
+
+function loadLeaderboard() {
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = fs.readFileSync(DATA_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        leaderboard = parsed.slice(0, 10);
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ Không thể đọc file leaderboard.json, dùng dữ liệu trong RAM:', err.message);
+  }
+}
+
+function saveLeaderboard() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(DATA_FILE, JSON.stringify(leaderboard, null, 2), 'utf8');
+  } catch (err) {
+    // Trên môi trường read-only hoặc ephemeral, vẫn giữ an toàn trong RAM
+    console.warn('⚠️ Lưu file JSON thất bại (vẫn giữ trong RAM):', err.message);
+  }
+}
+
+loadLeaderboard();
 
 // Endpoint kiểm tra sức khỏe server (Railway Healthcheck)
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     game: 'VICE NEON 6',
-    stage: 3,
+    stage: 4,
+    leaderboardCount: leaderboard.length,
     timestamp: new Date().toISOString()
   });
 });
 
-// Fallback trả về index.html cho các route không khớp
+// Lấy Top 10 bảng xếp hạng
+app.get('/api/leaderboard', (req, res) => {
+  res.json({ leaderboard });
+});
+
+// Gửi điểm mới lên bảng xếp hạng
+app.post('/api/leaderboard', (req, res) => {
+  const body = req.body || {};
+  const rawName = typeof body.name === 'string' ? body.name.trim() : '';
+  const safeName = rawName.replace(/[<>]/g, '').slice(0, 18) || 'Vice Runner';
+  const character = body.character === 'Jason' ? 'Jason' : 'Lucia';
+  const cash = Math.max(0, Math.min(9999999, Math.floor(Number(body.cash) || 0)));
+  const copsBusted = Math.max(0, Math.min(9999, Math.floor(Number(body.copsBusted) || 0)));
+  const missionsDone = Math.max(0, Math.min(999, Math.floor(Number(body.missionsDone) || 0)));
+
+  const entry = {
+    name: safeName,
+    character,
+    cash,
+    copsBusted,
+    missionsDone,
+    date: new Date().toISOString().slice(0, 10)
+  };
+
+  leaderboard.push(entry);
+  leaderboard.sort((a, b) => b.cash - a.cash || b.copsBusted - a.copsBusted);
+  leaderboard = leaderboard.slice(0, 10);
+  saveLeaderboard();
+
+  const rank = leaderboard.indexOf(entry) + 1;
+  res.status(201).json({
+    ok: true,
+    rank: rank > 0 ? rank : null,
+    leaderboard
+  });
+});
+
+// Fallback trả về index.html
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });

@@ -16,6 +16,10 @@ body {
   color: #ffffff;
 }
 
+.hidden {
+  display: none !important;
+}
+
 #gameCanvas {
   display: block;
   width: 100vw;
@@ -23,7 +27,387 @@ body {
   cursor: crosshair;
 }
 
-/* HUD Góc trên trái */
+/* ==================== OVERLAY SCREENS (START / WASTED) ==================== */
+.overlay-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: radial-gradient(circle at center, rgba(22, 8, 46, 0.72), rgba(7, 3, 16, 0.9));
+  backdrop-filter: blur(6px);
+}
+
+.neon-card {
+  background: rgba(15, 7, 32, 0.92);
+  border: 1px solid rgba(255, 42, 133, 0.6);
+  border-radius: 18px;
+  box-shadow: 0 0 38px rgba(255, 42, 133, 0.28), 0 0 18px rgba(0, 240, 255, 0.16);
+  padding: 26px 28px;
+  max-width: 880px;
+  width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.start-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 26px;
+}
+
+@media (max-width: 780px) {
+  .start-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.logo-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #00f0ff;
+  margin-bottom: 4px;
+}
+
+.logo-title {
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  line-height: 1.05;
+  background: linear-gradient(90deg, #ff2a85, #ff8a00, #00f0ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 8px;
+}
+
+.logo-title span {
+  -webkit-text-fill-color: #ffe66d;
+  text-shadow: 0 0 18px rgba(255, 138, 0, 0.7);
+}
+
+.logo-sub {
+  font-size: 13.5px;
+  color: #cbbbe6;
+  line-height: 1.45;
+  margin-bottom: 18px;
+}
+
+.field-group {
+  margin-bottom: 15px;
+}
+
+.field-group label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: #ff9be0;
+  margin-bottom: 6px;
+}
+
+#player-name-input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  background: rgba(9, 4, 22, 0.9);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+#player-name-input:focus {
+  border-color: #00f0ff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+}
+
+.char-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.char-card {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  color: #ffffff;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+
+.char-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.char-card.active {
+  border-color: #00f0ff;
+  background: rgba(0, 240, 255, 0.12);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.25);
+}
+
+.char-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.char-avatar.lucia {
+  background: linear-gradient(135deg, #ff2a85, #b967ff);
+  border: 2px solid #00f0ff;
+}
+
+.char-avatar.jason {
+  background: linear-gradient(135deg, #00b4d8, #0077b6);
+  border: 2px solid #ff8a00;
+}
+
+.char-name {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.char-tag {
+  font-size: 11px;
+  color: #cbbbe6;
+}
+
+.btn-primary {
+  width: 100%;
+  cursor: pointer;
+  padding: 13px 18px;
+  border: none;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #ff2a85, #ff8a00);
+  box-shadow: 0 0 22px rgba(255, 42, 133, 0.45);
+  transition: transform 0.12s, filter 0.12s;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  width: 100%;
+  cursor: pointer;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  background: rgba(0, 240, 255, 0.1);
+  color: #00f0ff;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  transition: background 0.15s;
+}
+
+.btn-secondary:hover {
+  background: rgba(0, 240, 255, 0.22);
+}
+
+.btn-ghost {
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #cbbbe6;
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
+.btn-ghost:hover {
+  border-color: #00f0ff;
+  color: #00f0ff;
+}
+
+.quick-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: #b7a4d6;
+}
+
+.quick-keys b {
+  color: #00f0ff;
+}
+
+/* ==================== LEADERBOARD ==================== */
+.start-right {
+  display: flex;
+  flex-direction: column;
+  background: rgba(9, 4, 22, 0.65);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.lb-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #ffe66d;
+  margin-bottom: 10px;
+}
+
+.lb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.lb-list.compact {
+  max-height: 200px;
+  margin-bottom: 16px;
+}
+
+.lb-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.lb-row.top1 {
+  background: rgba(255, 230, 109, 0.14);
+  border: 1px solid rgba(255, 230, 109, 0.4);
+}
+
+.lb-rank {
+  font-weight: 900;
+  color: #ff9be0;
+}
+
+.lb-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-char {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbbbe6;
+}
+
+.lb-cash {
+  font-weight: 800;
+  color: #05ffa1;
+}
+
+.lb-empty {
+  text-align: center;
+  padding: 20px 0;
+  color: #9e8cb8;
+  font-size: 13px;
+}
+
+/* ==================== WASTED / GAME OVER ==================== */
+.wasted-card {
+  max-width: 540px;
+  border-color: rgba(255, 23, 68, 0.7);
+  box-shadow: 0 0 42px rgba(255, 23, 68, 0.35);
+}
+
+.wasted-title {
+  text-align: center;
+  font-size: 52px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  color: #ff2a55;
+  text-shadow: 0 0 24px rgba(255, 23, 68, 0.8);
+  margin-bottom: 4px;
+}
+
+.wasted-sub {
+  text-align: center;
+  font-size: 13px;
+  color: #ffe66d;
+  margin-bottom: 16px;
+}
+
+.wasted-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.stat-box {
+  background: rgba(9, 4, 22, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 10px;
+  text-align: center;
+}
+
+.stat-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #b7a4d6;
+  margin-bottom: 4px;
+}
+
+.stat-val {
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.stat-val.cash {
+  color: #05ffa1;
+}
+
+.stat-val.cops {
+  color: #ff2a85;
+}
+
+.stat-val.missions {
+  color: #00f0ff;
+}
+
+.wasted-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* ==================== IN-GAME HUD ==================== */
 #hud-left {
   position: fixed;
   top: 16px;
@@ -45,11 +429,15 @@ body {
 
 .hud-title {
   font-weight: 900;
-  font-size: 16px;
-  letter-spacing: 1.4px;
+  font-size: 15px;
+  letter-spacing: 1px;
   background: linear-gradient(90deg, #ff2a85, #00f0ff);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #sound-toggle {
@@ -136,7 +524,6 @@ body {
   font-size: 12px;
 }
 
-/* Banner nhiệm vụ đang chạy */
 #mission-banner {
   display: none;
   position: fixed;
@@ -151,12 +538,10 @@ body {
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.4px;
   pointer-events: none;
   white-space: nowrap;
 }
 
-/* Thông báo Toast */
 #toast-banner {
   position: fixed;
   top: 62px;
@@ -174,7 +559,6 @@ body {
   white-space: nowrap;
 }
 
-/* Sao truy nã góc trên phải */
 #wanted-bar {
   position: fixed;
   top: 16px;
@@ -205,7 +589,6 @@ body {
   text-shadow: 0 0 12px #ff2a55;
 }
 
-/* Đồng hồ tốc độ xe */
 #hud-speed {
   display: none;
   position: fixed;
@@ -240,7 +623,6 @@ body {
   font-weight: 800;
 }
 
-/* Gợi ý tương tác */
 #action-prompt {
   position: fixed;
   bottom: 56px;
@@ -258,7 +640,6 @@ body {
   pointer-events: none;
 }
 
-/* Thanh phím điều khiển */
 #controls-bar {
   position: fixed;
   bottom: 12px;

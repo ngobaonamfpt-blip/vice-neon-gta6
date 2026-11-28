@@ -13,7 +13,7 @@ window.ViceEntities = (() => {
     { name: 'Midnight Muscle', color: '#9d4edd', accent: '#05ffa1', w: 56, h: 29, accel: 590, maxSpeed: 540, turnSpeed: 2.9, driftGrip: 1.9 }
   ];
 
-  function createPlayer(x, y) {
+  function createPlayer(x, y, character = 'Lucia') {
     return {
       x,
       y,
@@ -27,6 +27,9 @@ window.ViceEntities = (() => {
       armor: 100,
       maxArmor: 100,
       cash: 0,
+      copsBusted: 0,
+      missionsDone: 0,
+      character,
       wanted: 0,
       weaponIndex: 0,
       fireCooldown: 0,
@@ -333,9 +336,10 @@ window.ViceEntities = (() => {
     ctx.ellipse(-stride, 6, 5, 3, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Vai / Áo khoác Vice City (hồng neon + xanh cyan)
-    ctx.fillStyle = '#ff2a85';
-    ctx.strokeStyle = '#00f0ff';
+    // Vai / Áo khoác Vice City tùy theo Lucia hoặc Jason
+    const isJason = player.character === 'Jason';
+    ctx.fillStyle = isJason ? '#00b4d8' : '#ff2a85';
+    ctx.strokeStyle = isJason ? '#ff8a00' : '#00f0ff';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(0, 0, 9, 13, 0, 0, Math.PI * 2);
@@ -366,7 +370,7 @@ window.ViceEntities = (() => {
     ctx.arc(1, 0, 6.5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#2b133d';
+    ctx.fillStyle = isJason ? '#7f4f24' : '#2b133d';
     ctx.beginPath();
     ctx.arc(-1, 0, 6.5, Math.PI * 0.55, Math.PI * 1.45);
     ctx.fill();

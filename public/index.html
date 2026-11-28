@@ -9,55 +9,139 @@
 <body>
   <canvas id="gameCanvas"></canvas>
 
-  <!-- HUD góc trên bên trái -->
-  <div id="hud-left">
-    <div class="hud-header">
-      <div class="hud-title">VICE NEON 6</div>
-      <button id="sound-toggle" type="button" title="Phím tắt: M">🔊 Âm thanh</button>
-    </div>
-    <div class="bar-group">
-      <div class="bar-label">HP</div>
-      <div class="bar-track"><div id="hp-fill" class="bar-fill hp"></div></div>
-    </div>
-    <div class="bar-group">
-      <div class="bar-label">ARMOR</div>
-      <div class="bar-track"><div id="armor-fill" class="bar-fill armor"></div></div>
-    </div>
-    <div class="hud-stats">
-      <span id="hud-cash">$0</span>
-      <span id="hud-weapon">[1] 9mm Vice Pistol</span>
+  <!-- ==================== START SCREEN ==================== -->
+  <div id="start-screen" class="overlay-screen">
+    <div class="neon-card start-layout">
+      <div class="start-left">
+        <div class="logo-kicker">OPEN WORLD • ZERO-ASSET • VICE CITY</div>
+        <h1 class="logo-title">VICE NEON <span>6</span></h1>
+        <p class="logo-sub">Lái siêu xe drift ven biển, càn quét nhiệm vụ neon và cắt đuôi Vice PD 5 sao.</p>
+
+        <div class="field-group">
+          <label for="player-name-input">TÊN NHÂN VẬT</label>
+          <input id="player-name-input" type="text" maxlength="18" placeholder="Nhập tên của bạn..." autocomplete="off" />
+        </div>
+
+        <div class="field-group">
+          <label>CHỌN NHÂN VẬT</label>
+          <div class="char-grid">
+            <button type="button" class="char-card active" data-char="Lucia">
+              <span class="char-avatar lucia">L</span>
+              <div>
+                <div class="char-name">Lucia</div>
+                <div class="char-tag">Áo Neon Hồng • Tốc chiến</div>
+              </div>
+            </button>
+            <button type="button" class="char-card" data-char="Jason">
+              <span class="char-avatar jason">J</span>
+              <div>
+                <div class="char-name">Jason</div>
+                <div class="char-tag">Bomber Cyan • Lì đòn</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-start-game" type="button" class="btn-primary">VÀO THÀNH PHỐ ▶</button>
+
+        <div class="quick-keys">
+          <span><b>WASD</b> Di chuyển/Lái</span>
+          <span><b>Chuột</b> Ngắm/Bắn</span>
+          <span><b>F / E</b> Lên/Xuống xe</span>
+          <span><b>Space</b> Drift</span>
+          <span><b>1-3</b> Súng</span>
+          <span><b>M</b> Tiếng</span>
+        </div>
+      </div>
+
+      <div class="start-right">
+        <div class="lb-header">
+          <span>🏆 TOP 10 ĐẠI GIA VICE CITY</span>
+          <button id="btn-refresh-lb" type="button" class="btn-ghost" title="Tải lại bảng xếp hạng">↻</button>
+        </div>
+        <div id="start-leaderboard" class="lb-list">
+          <div class="lb-empty">Đang tải bảng xếp hạng...</div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Thanh nhiệm vụ đang thực hiện -->
-  <div id="mission-banner"></div>
+  <!-- ==================== GAME OVER / WASTED SCREEN ==================== -->
+  <div id="gameover-screen" class="overlay-screen hidden">
+    <div class="neon-card wasted-card">
+      <h2 class="wasted-title">WASTED</h2>
+      <div id="wasted-rank-msg" class="wasted-sub">Đang lưu thành tích lên bảng xếp hạng...</div>
 
-  <!-- Thông báo nổi (Hoàn thành nhiệm vụ / Hồi sinh) -->
-  <div id="toast-banner"></div>
+      <div class="wasted-stats">
+        <div class="stat-box">
+          <div class="stat-label">TỔNG TIỀN</div>
+          <div id="stat-cash" class="stat-val cash">$0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">CẢNH SÁT ĐÃ HẠ</div>
+          <div id="stat-cops" class="stat-val cops">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">NHIỆM VỤ</div>
+          <div id="stat-missions" class="stat-val missions">0</div>
+        </div>
+      </div>
 
-  <!-- Thanh Sao truy nã góc trên bên phải -->
-  <div id="wanted-bar">
-    <span class="star">★</span>
-    <span class="star">★</span>
-    <span class="star">★</span>
-    <span class="star">★</span>
-    <span class="star">★</span>
+      <div class="lb-header">
+        <span>🏆 BẢNG XẾP HẠNG TOP 10</span>
+      </div>
+      <div id="gameover-leaderboard" class="lb-list compact"></div>
+
+      <div class="wasted-actions">
+        <button id="btn-play-again" type="button" class="btn-primary">CHƠI LẠI NGAY ↻</button>
+        <button id="btn-back-menu" type="button" class="btn-secondary">VỀ MÀN HÌNH CHÍNH</button>
+      </div>
+    </div>
   </div>
 
-  <!-- Đồng hồ tốc độ khi lái xe -->
-  <div id="hud-speed"></div>
+  <!-- ==================== IN-GAME HUD ==================== -->
+  <div id="game-hud" class="hidden">
+    <div id="hud-left">
+      <div class="hud-header">
+        <div id="hud-player-label" class="hud-title">VICE NEON 6</div>
+        <button id="sound-toggle" type="button" title="Phím tắt: M">🔊 Âm thanh</button>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label">HP</div>
+        <div class="bar-track"><div id="hp-fill" class="bar-fill hp"></div></div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label">ARMOR</div>
+        <div class="bar-track"><div id="armor-fill" class="bar-fill armor"></div></div>
+      </div>
+      <div class="hud-stats">
+        <span id="hud-cash">$0</span>
+        <span id="hud-weapon">[1] 9mm Vice Pistol</span>
+      </div>
+    </div>
 
-  <!-- Gợi ý tương tác -->
-  <div id="action-prompt"></div>
+    <div id="mission-banner"></div>
+    <div id="toast-banner"></div>
 
-  <!-- Thanh hướng dẫn điều khiển -->
-  <div id="controls-bar">
-    <span><b>WASD</b> Di chuyển / Lái</span>
-    <span><b>Chuột trái</b> Bắn</span>
-    <span><b>F / E</b> Lên/Xuống xe</span>
-    <span><b>Space</b> Drift</span>
-    <span><b>1-3</b> Đổi súng</span>
-    <span><b>M</b> Tắt/Bật tiếng</span>
+    <div id="wanted-bar">
+      <span class="star">★</span>
+      <span class="star">★</span>
+      <span class="star">★</span>
+      <span class="star">★</span>
+      <span class="star">★</span>
+    </div>
+
+    <div id="hud-speed"></div>
+    <div id="action-prompt"></div>
+
+    <div id="controls-bar">
+      <span><b>WASD</b> Di chuyển / Lái</span>
+      <span><b>Chuột trái</b> Bắn</span>
+      <span><b>F / E</b> Lên/Xuống xe</span>
+      <span><b>Space</b> Drift</span>
+      <span><b>1-3</b> Đổi súng</span>
+      <span><b>M</b> Tắt/Bật tiếng</span>
+    </div>
   </div>
 
   <script src="js/map.js"></script>

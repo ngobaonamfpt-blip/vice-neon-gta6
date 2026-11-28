@@ -181,6 +181,7 @@ window.ViceAI = (() => {
     Ent.spawnParticles(particles, cop.x, cop.y, 18, '#ff2a85', 60, 260, 0.25, 0.65, 4);
     Ent.spawnParticles(particles, cop.x, cop.y, 14, '#ffe66d', 40, 180, 0.2, 0.5, 3);
     pickups.push({ x: cop.x, y: cop.y, amount: 150, life: 25 });
+    player.copsBusted = (player.copsBusted || 0) + 1;
     addWantedHeat(16);
 
     // Gây sát thương nổ nhẹ nếu người chơi đứng quá sát
@@ -248,6 +249,7 @@ window.ViceAI = (() => {
   function completeMission(player) {
     Audio.playMissionComplete();
     player.cash += activeMission.reward;
+    player.missionsDone = (player.missionsDone || 0) + 1;
     if (activeMission.id === 'survival') {
       clearWanted();
       policeCars.length = 0;
@@ -801,8 +803,20 @@ window.ViceAI = (() => {
     showToast('🏥 WASTED! Hồi sinh tại Ocean View Clinic', '#ff2a85', 3.5);
   }
 
+  function fullReset() {
+    activeMission = null;
+    missionBannerText = '';
+    missionToast.timer = 0;
+    clearWanted();
+    policeCars.length = 0;
+    enemyBullets.length = 0;
+    pickups.length = 0;
+    initNpcs();
+  }
+
   return {
     initNpcs,
+    fullReset,
     alertNearbyNpcs,
     addWantedHeat,
     update,
