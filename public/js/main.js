@@ -103,39 +103,75 @@
       .join('');
   }
 
+  const LOCAL_LB_KEY = 'viceNeonLeaderboardV1';
+  const DEFAULT_LOCAL_LB = [
+    { name: 'Lucia V.', character: 'Lucia', cash: 8450, copsBusted: 12, missionsDone: 4 },
+    { name: 'Jason M.', character: 'Jason', cash: 6900, copsBusted: 9, missionsDone: 3 },
+    { name: 'Tommy 86', character: 'Jason', cash: 5200, copsBusted: 7, missionsDone: 2 },
+    { name: 'Neon Drift', character: 'Lucia', cash: 3800, copsBusted: 5, missionsDone: 2 },
+    { name: 'Miami Ghost', character: 'Jason', cash: 2400, copsBusted: 3, missionsDone: 1 }
+  ];
+
+  function getLocalLeaderboard() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LOCAL_LB_KEY));
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch {}
+    return [...DEFAULT_LOCAL_LB];
+  }
+
+  function saveLocalScore(entry) {
+    const list = getLocalLeaderboard();
+    list.push(entry);
+    list.sort((a, b) => b.cash - a.cash || b.copsBusted - a.copsBusted);
+    const top10 = list.slice(0, 10);
+    try {
+      localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(top10));
+    } catch {}
+    return { leaderboard: top10, rank: top10.indexOf(entry) + 1 || null };
+  }
+
   async function fetchLeaderboard(targetEl = startLbEl) {
     try {
       const res = await fetch('/api/leaderboard');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       renderLeaderboard(targetEl, data.leaderboard || []);
     } catch {
-      targetEl.innerHTML = '<div class="lb-empty">Không thể kết nối server bảng xếp hạng.</div>';
+      renderLeaderboard(targetEl, getLocalLeaderboard());
     }
   }
 
   async function submitScore() {
+    const payload = {
+      name: playerName || 'Vice Runner',
+      character: selectedCharacter,
+      cash: player.cash,
+      copsBusted: player.copsBusted,
+      missionsDone: player.missionsDone
+    };
     try {
       const res = await fetch('/api/leaderboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: playerName || 'Vice Runner',
-          character: selectedCharacter,
-          cash: player.cash,
-          copsBusted: player.copsBusted,
-          missionsDone: player.missionsDone
-        })
+        body: JSON.stringify(payload)
       });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       renderLeaderboard(gameoverLbEl, data.leaderboard || []);
       renderLeaderboard(startLbEl, data.leaderboard || []);
       if (data.rank) {
-        wastedRankMsg.textContent = `🏆 Thành tích của ${playerName || 'Vice Runner'} đã lên hạng #${data.rank} Vice City!`;
+        wastedRankMsg.textContent = `🏆 Thành tích của ${payload.name} đã lên hạng #${data.rank} Vice City!`;
       } else {
         wastedRankMsg.textContent = 'Đã gửi thành tích! Kiếm thêm tiền để lọt vào Top 10!';
       }
     } catch {
-      wastedRankMsg.textContent = 'Không thể lưu điểm lúc này (mất kết nối server).';
+      const localRes = saveLocalScore(payload);
+      renderLeaderboard(gameoverLbEl, localRes.leaderboard);
+      renderLeaderboard(startLbEl, localRes.leaderboard);
+      wastedRankMsg.textContent = localRes.rank
+        ? `🏆 Đã lưu thành tích: Hạng #${localRes.rank} (Local Top 10)!`
+        : 'Đã lưu thành tích! Kiếm thêm tiền để lọt Top 10!';
     }
   }
 
