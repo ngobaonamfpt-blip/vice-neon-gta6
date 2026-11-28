@@ -3,19 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>VICE NEON 6 — Open World Action</title>
+  <title>VICE NEON 6 — 3D Open World Action</title>
   <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
 </head>
 <body>
-  <canvas id="gameCanvas"></canvas>
+  <div id="canvas-container"></div>
 
   <!-- ==================== START SCREEN ==================== -->
   <div id="start-screen" class="overlay-screen">
     <div class="neon-card start-layout">
       <div class="start-left">
-        <div class="logo-kicker">OPEN WORLD • ZERO-ASSET • VICE CITY</div>
+        <div class="logo-kicker">3D OPEN WORLD • THREE.JS • ZERO-ASSET</div>
         <h1 class="logo-title">VICE NEON <span>6</span></h1>
-        <p class="logo-sub">Lái siêu xe drift ven biển, càn quét nhiệm vụ neon và cắt đuôi Vice PD 5 sao.</p>
+        <p class="logo-sub">Thành phố biển Vice City 3D rực rỡ ánh đèn neon: lái siêu xe drift, bắn súng góc nhìn thứ 3 và cắt đuôi Vice PD 5 sao.</p>
 
         <div class="field-group">
           <label for="player-name-input">TÊN NHÂN VẬT</label>
@@ -23,7 +30,7 @@
         </div>
 
         <div class="field-group">
-          <label>CHỌN NHÂN VẬT</label>
+          <label>CHỌN NHÂN VẬT 3D</label>
           <div class="char-grid">
             <button type="button" class="char-card active" data-char="Lucia">
               <span class="char-avatar lucia">L</span>
@@ -42,11 +49,12 @@
           </div>
         </div>
 
-        <button id="btn-start-game" type="button" class="btn-primary">VÀO THÀNH PHỐ ▶</button>
+        <button id="btn-start-game" type="button" class="btn-primary">VÀO THÀNH PHỐ 3D ▶</button>
 
         <div class="quick-keys">
           <span><b>WASD</b> Di chuyển/Lái</span>
-          <span><b>Chuột</b> Ngắm/Bắn</span>
+          <span><b>Chuột trái</b> Bắn</span>
+          <span><b>Chuột phải / Q-C</b> Xoay Camera</span>
           <span><b>F / E</b> Lên/Xuống xe</span>
           <span><b>Space</b> Drift</span>
           <span><b>1-3</b> Súng</span>
@@ -131,23 +139,24 @@
       <span class="star">★</span>
     </div>
 
+    <!-- Mini-map 2D góc trên phải -->
+    <canvas id="minimapCanvas" width="192" height="144"></canvas>
+
     <div id="hud-speed"></div>
     <div id="action-prompt"></div>
 
     <div id="controls-bar">
       <span><b>WASD</b> Di chuyển / Lái</span>
       <span><b>Chuột trái</b> Bắn</span>
+      <span><b>Chuột phải / Q-C</b> Xoay Camera</span>
       <span><b>F / E</b> Lên/Xuống xe</span>
       <span><b>Space</b> Drift</span>
       <span><b>1-3</b> Đổi súng</span>
-      <span><b>M</b> Tắt/Bật tiếng</span>
+      <span><b>M</b> Tiếng</span>
     </div>
   </div>
 
-  <script src="js/map.js"></script>
-  <script src="js/entities.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/ai_missions.js"></script>
-  <script src="js/main.js"></script>
+  <script type="module" src="js/game3d.js"></script>
 </body>
 </html>
