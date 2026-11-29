@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// AAA Retro-Synthwave 3D Vice City World (Zero-Asset Procedural PBR & Shaders)
+// AAA Retro-Synthwave 3D Vice City World — Dense Street-Level Storefronts, Traffic Lights, Cafés, Pier & PBR Textures
 export const WORLD_W = 800;
 export const WORLD_D = 600;
 export const BEACH_X = 605;
@@ -10,14 +10,17 @@ export const VERTICAL_ROADS = [70, 235, 400, 560];
 export const HORIZONTAL_ROADS = [70, 220, 370, 520];
 
 const BUILDING_PALETTES = [
-  { base: 0x1d0e36, neon: 0xff2a85, hex: '#ff2a85' },
-  { base: 0x101a38, neon: 0x00f0ff, hex: '#00f0ff' },
-  { base: 0x2b1234, neon: 0xff8a00, hex: '#ff8a00' },
-  { base: 0x191238, neon: 0xb967ff, hex: '#b967ff' },
-  { base: 0x0e2836, neon: 0x05ffa1, hex: '#05ffa1' }
+  { base: 0x22103d, neon: 0xff2a85, hex: '#ff2a85', awning: 0xff2a85 },
+  { base: 0x122042, neon: 0x00f0ff, hex: '#00f0ff', awning: 0x00c8e6 },
+  { base: 0x32163b, neon: 0xff8a00, hex: '#ff8a00', awning: 0xff7b00 },
+  { base: 0x1e1540, neon: 0xb967ff, hex: '#b967ff', awning: 0x9d4edd },
+  { base: 0x0f2e3d, neon: 0x05ffa1, hex: '#05ffa1', awning: 0x05c782 }
 ];
 
-const BILLBOARD_TEXTS = ['VICE', 'OCEAN', 'CLUB', 'MALIBU', 'SUNSET', 'NEON', 'MIAMI 86', 'PALM'];
+const SHOP_NAMES = [
+  'VICE CAFE', '24/7 MART', 'NEON BAR', 'PIZZA 86', 'ARCADE', 'SURF SHOP',
+  'CLUB MALIBU', 'GUN & PAWN', 'OCEAN HOTEL', 'SUNSET DINER', 'MIAMI INK', 'VINYL SHOP'
+];
 
 // 1. Shader SkyDome hoàng hôn Miami + Mặt trời Outrun có vạch cắt ngang
 function createOutrunSkyDome(scene) {
@@ -49,7 +52,6 @@ function createOutrunSkyDome(scene) {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, -0.2, 1.0);
 
-        // Chuyển sắc hoàng hôn Miami: tím thẫm -> tím neon -> hồng -> cam vàng
         vec3 zenith  = vec3(0.035, 0.015, 0.12);
         vec3 midSky  = vec3(0.24, 0.05, 0.34);
         vec3 pinkSky = vec3(0.92, 0.14, 0.48);
@@ -59,7 +61,6 @@ function createOutrunSkyDome(scene) {
         col = mix(col, midSky, smoothstep(0.12, 0.36, h));
         col = mix(col, zenith, smoothstep(0.32, 0.78, h));
 
-        // Sao lấp lánh trên vùng trời cao
         if (h > 0.22) {
           vec2 starUv = floor(dir.xz / (dir.y + 0.15) * 140.0);
           float s = hash(starUv);
@@ -68,23 +69,20 @@ function createOutrunSkyDome(scene) {
           }
         }
 
-        // Đĩa mặt trời Outrun khổng lồ có các vạch cắt ngang ở đường chân trời
         float sunCos = dot(dir, uSunDir);
-        float sunRadius = 0.992; // góc ~7.2 độ
+        float sunRadius = 0.992;
         float sunHalo = pow(max(0.0, sunCos), 36.0);
         col += vec3(1.0, 0.38, 0.52) * sunHalo * 0.65;
 
         if (sunCos > sunRadius) {
           float sunGrad = clamp((dir.y - 0.04) / 0.22, 0.0, 1.0);
           vec3 sunCol = mix(vec3(1.0, 0.16, 0.46), vec3(1.0, 0.92, 0.36), sunGrad);
-
-          // Vạch cắt ngang Outrun ở nửa dưới mặt trời
           float stripeBand = sin(dir.y * 210.0);
           float cutMask = smoothstep(0.16, 0.06, dir.y);
           if (stripeBand < -0.25 && cutMask > 0.15) {
             col = mix(col, sunCol, 0.15);
           } else {
-            col = sunCol * 1.45; // đẩy sáng > 1 để Bloom tỏa hào quang!
+            col = sunCol * 1.45;
           }
         }
 
@@ -99,7 +97,7 @@ function createOutrunSkyDome(scene) {
   return sky;
 }
 
-// 2. Procedural PBR Texture cho mặt đường nhựa, vỉa hè, nắp cống & bãi biển
+// 2. Procedural PBR Texture cho mặt đường nhựa, vỉa hè lát gạch, nắp cống & bãi biển
 function createDetailedGroundTextures() {
   const c = document.createElement('canvas');
   c.width = 2048;
@@ -108,28 +106,27 @@ function createDetailedGroundTextures() {
   const sx = c.width / WORLD_W;
   const sz = c.height / WORLD_D;
 
-  // Vỉa hè thành phố
-  ctx.fillStyle = '#1f1636';
+  // Vỉa hè thành phố lát gạch vuông sáng rõ hơn
+  ctx.fillStyle = '#2d2347';
   ctx.fillRect(0, 0, BEACH_X * sx, c.height);
 
-  // Hạt nhám nhẹ & gạch vỉa hè
-  ctx.strokeStyle = 'rgba(255, 42, 133, 0.1)';
+  ctx.strokeStyle = 'rgba(255, 126, 182, 0.16)';
   ctx.lineWidth = 1;
-  for (let x = 0; x < BEACH_X * sx; x += 28) {
+  for (let x = 0; x < BEACH_X * sx; x += 18) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, c.height);
     ctx.stroke();
   }
-  for (let y = 0; y < c.height; y += 28) {
+  for (let y = 0; y < c.height; y += 18) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(BEACH_X * sx, y);
     ctx.stroke();
   }
 
-  // Đường nhựa nền tối
-  ctx.fillStyle = '#1e1d2b';
+  // Đường nhựa
+  ctx.fillStyle = '#1b1a28';
   for (const rx of VERTICAL_ROADS) {
     ctx.fillRect((rx - ROAD_W / 2) * sx, 0, ROAD_W * sx, c.height);
   }
@@ -137,7 +134,7 @@ function createDetailedGroundTextures() {
     ctx.fillRect(0, (rz - ROAD_W / 2) * sz, (BEACH_X - 10) * sx, ROAD_W * sz);
   }
 
-  // Hạt nhám mặt đường nhựa (Asphalt grain)
+  // Hạt nhám mặt đường nhựa
   for (let i = 0; i < 6500; i++) {
     const gx = Math.random() * BEACH_X * sx;
     const gy = Math.random() * c.height;
@@ -145,9 +142,9 @@ function createDetailedGroundTextures() {
     ctx.fillRect(gx, gy, 2, 2);
   }
 
-  // Viền lề đường & rãnh thoát nước
-  ctx.strokeStyle = '#524373';
-  ctx.lineWidth = 4;
+  // Viền lề đường màu xám sáng nổi bật
+  ctx.strokeStyle = '#756699';
+  ctx.lineWidth = 5;
   for (const rx of VERTICAL_ROADS) {
     ctx.beginPath();
     ctx.moveTo((rx - ROAD_W / 2) * sx, 0);
@@ -157,7 +154,7 @@ function createDetailedGroundTextures() {
     ctx.stroke();
   }
 
-  // Vạch kẻ đường vàng cam đứt đoạn phát sáng nhẹ
+  // Vạch kẻ đường vàng đứt khúc
   ctx.save();
   ctx.strokeStyle = '#ffca28';
   ctx.shadowColor = '#ff8a00';
@@ -178,14 +175,13 @@ function createDetailedGroundTextures() {
   }
   ctx.restore();
 
-  // Ngã tư + Vạch qua đường Zebra Crossing + Nắp cống tròn
+  // Ngã tư + Zebra Crossing + Nắp cống
   for (const rx of VERTICAL_ROADS) {
     for (const rz of HORIZONTAL_ROADS) {
-      ctx.fillStyle = '#1e1d2b';
+      ctx.fillStyle = '#1b1a28';
       ctx.fillRect((rx - ROAD_W / 2 + 1) * sx, (rz - ROAD_W / 2 + 1) * sz, (ROAD_W - 2) * sx, (ROAD_W - 2) * sz);
 
-      // Zebra crossing
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
       for (let off = -11; off <= 11; off += 4.2) {
         ctx.fillRect((rx + off - 0.9) * sx, (rz - ROAD_W / 2 - 3.6) * sz, 1.8 * sx, 3.6 * sz);
         ctx.fillRect((rx + off - 0.9) * sx, (rz + ROAD_W / 2) * sz, 1.8 * sx, 3.6 * sz);
@@ -193,9 +189,8 @@ function createDetailedGroundTextures() {
         ctx.fillRect((rx + ROAD_W / 2) * sx, (rz + off - 0.9) * sz, 3.6 * sx, 1.8 * sz);
       }
 
-      // Nắp cống kim loại ở góc ngã tư
-      ctx.fillStyle = '#333045';
-      ctx.strokeStyle = '#605a80';
+      ctx.fillStyle = '#36324a';
+      ctx.strokeStyle = '#6c6590';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc((rx + 8) * sx, (rz + 8) * sz, 5, 0, Math.PI * 2);
@@ -204,15 +199,15 @@ function createDetailedGroundTextures() {
     }
   }
 
-  // Đại lộ ven biển (Ocean Promenade) có dải đèn neon hồng & cyan
-  ctx.fillStyle = '#342052';
-  ctx.fillRect((BEACH_X - 10) * sx, 0, 11 * sx, c.height);
+  // Đại lộ lát gỗ ven biển (Ocean Promenade Boardwalk)
+  ctx.fillStyle = '#472c69';
+  ctx.fillRect((BEACH_X - 12) * sx, 0, 13 * sx, c.height);
   ctx.fillStyle = '#ff2a85';
-  ctx.fillRect((BEACH_X - 10) * sx, 0, 3, c.height);
+  ctx.fillRect((BEACH_X - 12) * sx, 0, 3, c.height);
   ctx.fillStyle = '#00f0ff';
   ctx.fillRect(BEACH_X * sx, 0, 3, c.height);
 
-  // Bãi cát vàng Vice Beach có hạt cát
+  // Bãi cát vàng Vice Beach
   const sandGrad = ctx.createLinearGradient(BEACH_X * sx, 0, WATER_X * sx, 0);
   sandGrad.addColorStop(0, '#f4c97e');
   sandGrad.addColorStop(0.75, '#e8b365');
@@ -233,7 +228,7 @@ function createDetailedGroundTextures() {
   return mapTex;
 }
 
-// 3. Procedural Emissive Window Grid + Neon Billboard Texture
+// 3. Procedural Emissive Window Grid + Neon Shopfront Textures
 function createBuildingWindowTextures(neonHex) {
   const diff = document.createElement('canvas');
   diff.width = 256;
@@ -245,28 +240,27 @@ function createBuildingWindowTextures(neonHex) {
   emis.height = 512;
   const eCtx = emis.getContext('2d');
 
-  dCtx.fillStyle = '#150b29';
+  dCtx.fillStyle = '#180d2e';
   dCtx.fillRect(0, 0, 256, 512);
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, 256, 512);
 
-  // Các đường gờ kiến trúc tầng
   for (let y = 0; y < 512; y += 24) {
-    dCtx.fillStyle = '#241442';
+    dCtx.fillStyle = '#28174a';
     dCtx.fillRect(0, y, 256, 3);
   }
 
   for (let y = 10; y < 498; y += 24) {
     for (let x = 12; x < 244; x += 28) {
       const r = Math.random();
-      if (r > 0.34) {
-        const winCol = r > 0.72 ? neonHex : r > 0.5 ? '#ffe66d' : '#b8faff';
+      if (r > 0.32) {
+        const winCol = r > 0.7 ? neonHex : r > 0.48 ? '#ffe66d' : '#b8faff';
         dCtx.fillStyle = winCol;
         dCtx.fillRect(x, y, 18, 12);
         eCtx.fillStyle = winCol;
         eCtx.fillRect(x, y, 18, 12);
       } else {
-        dCtx.fillStyle = '#20133b';
+        dCtx.fillStyle = '#231642';
         dCtx.fillRect(x, y, 18, 12);
       }
     }
@@ -279,26 +273,81 @@ function createBuildingWindowTextures(neonHex) {
   return { map, emissiveMap };
 }
 
-function createBillboardTexture(text, neonHex) {
+// Texture biển hiệu cửa hàng / bảng quảng cáo neon
+function createNeonSignTexture(text, neonHex) {
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 96;
+  c.height = 72;
   const ctx = c.getContext('2d');
 
-  ctx.fillStyle = '#0d051c';
-  ctx.fillRect(0, 0, 256, 96);
+  ctx.fillStyle = '#0c051c';
+  ctx.fillRect(0, 0, 256, 72);
 
   ctx.strokeStyle = neonHex;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(5, 5, 246, 86);
+  ctx.lineWidth = 5;
+  ctx.strokeRect(4, 4, 248, 64);
 
-  ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = neonHex;
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 14;
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, 128, 50);
+  ctx.fillText(text, 128, 38);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Texture mái hiên sọc kiểu Miami Beach
+function createAwningTexture(hexColor) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  for (let x = 0; x < 128; x += 16) {
+    ctx.fillStyle = (x / 16) % 2 === 0 ? hexColor : '#f8f9ff';
+    ctx.fillRect(x, 0, 16, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+// Texture cửa kính trưng bày hàng hóa phát sáng ấm áp ở tầng trệt
+function createShopWindowTexture(accentHex) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+
+  // Nền nội thất cửa hàng sáng ấm
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, '#ffd166');
+  g.addColorStop(0.55, '#ff9f68');
+  g.addColorStop(1, '#3b1e54');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Kệ hàng / bóng dáng nội thất bên trong
+  ctx.fillStyle = 'rgba(25, 10, 45, 0.55)';
+  ctx.fillRect(18, 62, 46, 56);
+  ctx.fillRect(102, 50, 52, 68);
+  ctx.fillRect(190, 66, 48, 52);
+
+  // Cửa ra vào giữa
+  ctx.fillStyle = '#180c2e';
+  ctx.fillRect(108, 22, 40, 104);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(108, 22, 40, 104);
+
+  // Khung cửa kính trưng bày
+  ctx.strokeStyle = '#1d1236';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 120);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -306,15 +355,14 @@ function createBillboardTexture(text, neonHex) {
 }
 
 export function buildViceWorld(scene) {
-  scene.fog = new THREE.FogExp2(0x1c0838, 0.0021);
+  scene.fog = new THREE.FogExp2(0x1c0838, 0.0019);
 
   createOutrunSkyDome(scene);
 
-  // Ánh sáng hoàng hôn điện ảnh (bóng dài & ánh sáng môi trường hồng-xanh)
-  const hemiLight = new THREE.HemisphereLight(0xff7eb6, 0x162a52, 0.9);
+  const hemiLight = new THREE.HemisphereLight(0xff8ec7, 0x1e3566, 1.05);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xff9e5e, 1.55);
+  const sunLight = new THREE.DirectionalLight(0xffa463, 1.55);
   sunLight.position.set(WORLD_W + 120, 145, WORLD_D * 0.45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
@@ -330,7 +378,7 @@ export function buildViceWorld(scene) {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // Mặt đất thành phố & bãi biển PBR
+  // Mặt đất thành phố & bãi biển
   const groundTex = createDetailedGroundTextures();
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundTex,
@@ -343,7 +391,7 @@ export function buildViceWorld(scene) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Mặt nước biển 3D có lưới đỉnh (Vertex Wave Animation) + phản chiếu ánh đèn
+  // Mặt biển 3D gợn sóng vertex
   const waterGeo = new THREE.PlaneGeometry(360, WORLD_D + 320, 24, 36);
   const waterBasePos = new Float32Array(waterGeo.attributes.position.array);
   const waterMat = new THREE.MeshPhysicalMaterial({
@@ -362,36 +410,122 @@ export function buildViceWorld(scene) {
   waterMesh.position.set(WATER_X + 175, 0.25, WORLD_D / 2);
   scene.add(waterMesh);
 
-  // Sinh các tòa nhà cao tầng Vice City chi tiết
   let seed = 1986;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
+  // Pre-build shared materials cho cửa hàng & đồ vật đường phố (tối ưu 60 FPS)
   const bTexSets = BUILDING_PALETTES.map((p) => createBuildingWindowTextures(p.hex));
-  const buildings = [];
+  const awningMats = BUILDING_PALETTES.map(
+    (p) => new THREE.MeshStandardMaterial({ map: createAwningTexture(p.hex), roughness: 0.7, side: THREE.DoubleSide })
+  );
+  const shopWinMats = BUILDING_PALETTES.map((p) => {
+    const tex = createShopWindowTexture(p.hex);
+    return new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.3 });
+  });
+  const shopSignMats = SHOP_NAMES.map((name, i) => {
+    const pal = BUILDING_PALETTES[i % BUILDING_PALETTES.length];
+    return new THREE.MeshBasicMaterial({ map: createNeonSignTexture(name, pal.hex) });
+  });
 
   const acMat = new THREE.MeshStandardMaterial({ color: 0x3b3554, roughness: 0.7, metalness: 0.4 });
   const tankMat = new THREE.MeshStandardMaterial({ color: 0x4b4466, roughness: 0.6, metalness: 0.5 });
-  const antennaMat = new THREE.MeshStandardMaterial({ color: 0x8e88ab, metalness: 0.8 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x38324f, metalness: 0.7, roughness: 0.35 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.85 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f9, roughness: 0.5 });
   const redBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+  const greenLeafMat = new THREE.MeshStandardMaterial({ color: 0x06c48c, roughness: 0.7 });
 
+  const buildings = [];
+  const props = []; // Đồ vật đường phố có thể tông văng
+
+  // Helper: gắn dãy cửa hàng tầng trệt (cửa kính sáng + mái hiên sọc + biển hiệu neon + bàn ghế cafe) dọc mặt tiền tòa nhà
+  let signCounter = 0;
+  function attachStorefrontRow(bx, bz, bw, bd, pIdx, side) {
+    // side: 'south' (+Z), 'north' (-Z), 'east' (+X), 'west' (-X)
+    const isZFace = side === 'south' || side === 'north';
+    const faceLen = isZFace ? bw : bd;
+    const numShops = Math.max(1, Math.floor(faceLen / 16));
+    const slotLen = faceLen / numShops;
+
+    for (let s = 0; s < numShops; s++) {
+      const shopW = Math.min(13.5, slotLen - 2.2);
+      if (shopW < 6) continue;
+      const offset = -faceLen / 2 + slotLen * (s + 0.5);
+      const localPalIdx = (pIdx + s) % BUILDING_PALETTES.length;
+      const signMat = shopSignMats[signCounter++ % shopSignMats.length];
+
+      const shopGroup = new THREE.Group();
+      // Đặt nhóm cửa hàng bám sát mặt tiền tòa nhà
+      if (side === 'south') {
+        shopGroup.position.set(bx + bw / 2 + offset, 0, bz + bd + 0.18);
+        shopGroup.rotation.y = 0;
+      } else if (side === 'north') {
+        shopGroup.position.set(bx + bw / 2 + offset, 0, bz - 0.18);
+        shopGroup.rotation.y = Math.PI;
+      } else if (side === 'east') {
+        shopGroup.position.set(bx + bw + 0.18, 0, bz + bd / 2 + offset);
+        shopGroup.rotation.y = Math.PI / 2;
+      } else {
+        shopGroup.position.set(bx - 0.18, 0, bz + bd / 2 + offset);
+        shopGroup.rotation.y = -Math.PI / 2;
+      }
+
+      // 1. Mặt kính trưng bày tầng trệt phát sáng
+      const winMesh = new THREE.Mesh(new THREE.PlaneGeometry(shopW, 4.4), shopWinMats[localPalIdx]);
+      winMesh.position.set(0, 2.3, 0.05);
+      shopGroup.add(winMesh);
+
+      // 2. Mái hiên vải sọc nhô ra vỉa hè (Awning)
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(shopW + 0.6, 0.22, 2.5), awningMats[localPalIdx]);
+      awning.position.set(0, 4.65, 1.15);
+      awning.rotation.x = 0.28;
+      awning.castShadow = true;
+      shopGroup.add(awning);
+
+      // 3. Biển hiệu đèn Neon phía trên mái hiên
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(Math.min(shopW * 0.82, 8.8), 1.9, 0.35), signMat);
+      sign.position.set(0, 6.2, 0.25);
+      shopGroup.add(sign);
+
+      // 4. Bàn café nhỏ hoặc chậu cây cảnh trước cửa hàng
+      if (rand() > 0.38) {
+        const table = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.1, 8), whiteMat);
+        table.position.set(-shopW * 0.28, 1.0, 2.3);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.0, 6), metalMat);
+        leg.position.set(-shopW * 0.28, 0.5, 2.3);
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.75, 0.6), awningMats[localPalIdx]);
+        chair.position.set(-shopW * 0.28 + 1.0, 0.4, 2.3);
+        shopGroup.add(table, leg, chair);
+      } else {
+        // Chậu cây cọ nhỏ trước cửa
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.9, 7), woodMat);
+        pot.position.set(shopW * 0.32, 0.45, 1.3);
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), greenLeafMat);
+        bush.position.set(shopW * 0.32, 1.4, 1.3);
+        shopGroup.add(pot, bush);
+      }
+
+      scene.add(shopGroup);
+    }
+  }
+
+  // Sinh các khu nhà + Dãy cửa hàng tầng trệt dọc mọi mặt tiền
   const xRanges = [
-    [10, VERTICAL_ROADS[0] - ROAD_W / 2 - 6],
-    [VERTICAL_ROADS[0] + ROAD_W / 2 + 6, VERTICAL_ROADS[1] - ROAD_W / 2 - 6],
-    [VERTICAL_ROADS[1] + ROAD_W / 2 + 6, VERTICAL_ROADS[2] - ROAD_W / 2 - 6],
-    [VERTICAL_ROADS[2] + ROAD_W / 2 + 6, VERTICAL_ROADS[3] - ROAD_W / 2 - 6]
+    [10, VERTICAL_ROADS[0] - ROAD_W / 2 - 7],
+    [VERTICAL_ROADS[0] + ROAD_W / 2 + 7, VERTICAL_ROADS[1] - ROAD_W / 2 - 7],
+    [VERTICAL_ROADS[1] + ROAD_W / 2 + 7, VERTICAL_ROADS[2] - ROAD_W / 2 - 7],
+    [VERTICAL_ROADS[2] + ROAD_W / 2 + 7, VERTICAL_ROADS[3] - ROAD_W / 2 - 7]
   ];
   const zRanges = [
-    [10, HORIZONTAL_ROADS[0] - ROAD_W / 2 - 6],
-    [HORIZONTAL_ROADS[0] + ROAD_W / 2 + 6, HORIZONTAL_ROADS[1] - ROAD_W / 2 - 6],
-    [HORIZONTAL_ROADS[1] + ROAD_W / 2 + 6, HORIZONTAL_ROADS[2] - ROAD_W / 2 - 6],
-    [HORIZONTAL_ROADS[2] + ROAD_W / 2 + 6, HORIZONTAL_ROADS[3] - ROAD_W / 2 - 6],
-    [HORIZONTAL_ROADS[3] + ROAD_W / 2 + 6, WORLD_D - 10]
+    [10, HORIZONTAL_ROADS[0] - ROAD_W / 2 - 7],
+    [HORIZONTAL_ROADS[0] + ROAD_W / 2 + 7, HORIZONTAL_ROADS[1] - ROAD_W / 2 - 7],
+    [HORIZONTAL_ROADS[1] + ROAD_W / 2 + 7, HORIZONTAL_ROADS[2] - ROAD_W / 2 - 7],
+    [HORIZONTAL_ROADS[2] + ROAD_W / 2 + 7, HORIZONTAL_ROADS[3] - ROAD_W / 2 - 7],
+    [HORIZONTAL_ROADS[3] + ROAD_W / 2 + 7, WORLD_D - 10]
   ];
-
-  let billboardIdx = 0;
 
   for (let xi = 0; xi < xRanges.length; xi++) {
     for (let zi = 0; zi < zRanges.length; zi++) {
@@ -401,7 +535,7 @@ export function buildViceWorld(scene) {
       const bd = z1 - z0;
       if (bw < 24 || bd < 24) continue;
 
-      const splitX = bw > 88 && rand() > 0.35;
+      const splitX = bw > 84 && rand() > 0.35;
       const subBlocks = splitX
         ? [
             { x: x0 + 3, z: z0 + 3, w: bw * 0.46 - 4, d: bd - 6 },
@@ -412,7 +546,7 @@ export function buildViceWorld(scene) {
       for (const sb of subBlocks) {
         const pIdx = Math.floor(rand() * BUILDING_PALETTES.length);
         const pal = BUILDING_PALETTES[pIdx];
-        const height = 22 + rand() * 48;
+        const height = 22 + rand() * 46;
         const cx = sb.x + sb.w / 2;
         const cz = sb.z + sb.d / 2;
 
@@ -421,7 +555,7 @@ export function buildViceWorld(scene) {
           map: bTexSets[pIdx].map,
           emissive: 0xffffff,
           emissiveMap: bTexSets[pIdx].emissiveMap,
-          emissiveIntensity: 1.15, // Kích hoạt Bloom nhẹ trên cửa sổ
+          emissiveIntensity: 1.1,
           roughness: 0.55,
           metalness: 0.25
         });
@@ -440,13 +574,25 @@ export function buildViceWorld(scene) {
         mesh.receiveShadow = true;
         scene.add(mesh);
 
-        // Viền đèn Neon sáng rực trên mái (Bloom target)
-        const trimMat = new THREE.MeshBasicMaterial({ color: pal.neon });
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(sb.w + 0.7, 0.85, sb.d + 0.7), trimMat);
+        // Gờ Art Deco tầng 2 & viền Neon mái
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(sb.w + 1.0, 0.7, sb.d + 1.0), roofMat);
+        ledge.position.set(cx, 7.6, cz);
+        scene.add(ledge);
+
+        const trim = new THREE.Mesh(
+          new THREE.BoxGeometry(sb.w + 0.7, 0.85, sb.d + 0.7),
+          new THREE.MeshBasicMaterial({ color: pal.neon })
+        );
         trim.position.set(cx, height + 0.25, cz);
         scene.add(trim);
 
-        // Chi tiết sân thượng: cục nóng điều hòa, bồn nước & ăng-ten có đèn đỏ
+        // Gắn dãy cửa hàng tầng trệt trên cả 4 mặt giáp phố!
+        attachStorefrontRow(sb.x, sb.z, sb.w, sb.d, pIdx, 'south');
+        attachStorefrontRow(sb.x, sb.z, sb.w, sb.d, pIdx, 'north');
+        attachStorefrontRow(sb.x, sb.z, sb.w, sb.d, pIdx, 'east');
+        attachStorefrontRow(sb.x, sb.z, sb.w, sb.d, pIdx, 'west');
+
+        // Chi tiết sân thượng
         const ac = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.4, 4.2), acMat);
         ac.position.set(cx - sb.w * 0.22, height + 1.2, cz - sb.d * 0.2);
         scene.add(ac);
@@ -458,7 +604,7 @@ export function buildViceWorld(scene) {
         }
 
         if (height > 44) {
-          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.35, 11, 6), antennaMat);
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.35, 11, 6), metalMat);
           ant.position.set(cx, height + 5.5, cz);
           scene.add(ant);
           const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6), redBeaconMat);
@@ -466,29 +612,180 @@ export function buildViceWorld(scene) {
           scene.add(beacon);
         }
 
-        // Bảng quảng cáo Neon gắn tường (VICE, OCEAN, CLUB...)
-        if (rand() > 0.45) {
-          const label = BILLBOARD_TEXTS[billboardIdx++ % BILLBOARD_TEXTS.length];
-          const bbTex = createBillboardTexture(label, pal.hex);
-          const bbMat = new THREE.MeshBasicMaterial({ map: bbTex });
-          const bbW = Math.min(sb.w * 0.72, 20);
-          const bbH = bbW * 0.36;
-          const bb = new THREE.Mesh(new THREE.PlaneGeometry(bbW, bbH), bbMat);
-          bb.position.set(cx, height * 0.72, sb.z + sb.d + 0.25);
-          scene.add(bb);
-
-          const bbBack = bb.clone();
-          bbBack.position.set(cx, height * 0.72, sb.z - 0.25);
-          bbBack.rotation.y = Math.PI;
-          scene.add(bbBack);
-        }
-
         buildings.push({ x: sb.x, z: sb.z, w: sb.w, d: sb.d, h: height, neonHex: pal.hex });
       }
     }
   }
 
-  // Cây dừa 3D thân cong nhiều đốt & tán lá nhiều lớp
+  // ==================== ĐÈN GIAO THÔNG 3 MÀU TẠI CÁC NGÃ TƯ ====================
+  const trafficRedMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+  const trafficYellowMat = new THREE.MeshBasicMaterial({ color: 0x332800 });
+  const trafficGreenMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
+  const housingMat = new THREE.MeshStandardMaterial({ color: 0x161620, metalness: 0.7 });
+
+  for (const rx of VERTICAL_ROADS) {
+    for (const rz of HORIZONTAL_ROADS) {
+      const tlGroup = new THREE.Group();
+      tlGroup.position.set(rx + ROAD_W / 2 + 1.6, 0, rz + ROAD_W / 2 + 1.6);
+
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 9.5, 6), metalMat);
+      pole.position.y = 4.75;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.24, 0.24), metalMat);
+      arm.position.set(-4.6, 9.2, 0);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.3, 0.85), housingMat);
+      box.position.set(-8.6, 8.6, 0);
+
+      const rBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), trafficRedMat);
+      rBulb.position.set(-8.6, 9.2, 0.42);
+      const yBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), trafficYellowMat);
+      yBulb.position.set(-8.6, 8.6, 0.42);
+      const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), trafficGreenMat);
+      gBulb.position.set(-8.6, 8.0, 0.42);
+
+      tlGroup.add(pole, arm, box, rBulb, yBulb, gBulb);
+      scene.add(tlGroup);
+    }
+  }
+
+  // ==================== CỔNG VÒM NEON CHÀO MỪNG TRÊN ĐẠI LỘ CHÍNH ====================
+  const archGroup = new THREE.Group();
+  archGroup.position.set(235, 0, 295);
+  const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 14, 1.4), metalMat);
+  pL.position.set(-ROAD_W / 2 - 1.5, 7, 0);
+  const pR = pL.clone();
+  pR.position.x = ROAD_W / 2 + 1.5;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 4.5, 2.4, 1.4), metalMat);
+  beam.position.set(0, 13.5, 0);
+  const welcomeSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 3.6),
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('WELCOME TO VICE', '#ff2a85'), side: THREE.DoubleSide })
+  );
+  welcomeSign.position.set(0, 13.5, 0.78);
+  const welcomeSignBack = welcomeSign.clone();
+  welcomeSignBack.position.z = -0.78;
+  archGroup.add(pL, pR, beam, welcomeSign, welcomeSignBack);
+  scene.add(archGroup);
+
+  // ==================== ĐỒ VẬT VỈA HÈ (TRẠM XE BUÝT, MÁY BÁN NƯỚC, GHẾ ĐÁ, QUẦY HÀNG VEN BIỂN) ====================
+  const vendTex1 = createNeonSignTexture('COLA', '#ff2a55');
+  const vendTex2 = createNeonSignTexture('SPRUNK', '#05ffa1');
+  const vendMat1 = new THREE.MeshBasicMaterial({ map: vendTex1 });
+  const vendMat2 = new THREE.MeshBasicMaterial({ map: vendTex2 });
+  const glassShelterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x00f0ff,
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.1
+  });
+
+  // Trạm xe buýt & Máy bán nước + Ghế công viên dọc các tuyến đường lớn
+  for (const rx of VERTICAL_ROADS) {
+    for (let z = 140; z < WORLD_D - 80; z += 150) {
+      // Trạm xe buýt Neon bên phải đường
+      const busX = rx + ROAD_W / 2 + 3.2;
+      const shelter = new THREE.Group();
+      shelter.position.set(busX, 0, z);
+      const backGlass = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.4, 6.2), glassShelterMat);
+      backGlass.position.set(1.2, 1.7, 0);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 6.6), metalMat);
+      roof.position.set(0.2, 3.5, 0);
+      const neonEdge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 6.6), new THREE.MeshBasicMaterial({ color: 0x00f0ff }));
+      neonEdge.position.set(-1.1, 3.5, 0);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 4.4), woodMat);
+      bench.position.set(0.5, 0.45, 0);
+      shelter.add(backGlass, roof, neonEdge, bench);
+      scene.add(shelter);
+
+      // Máy bán nước phát sáng bên trái đường
+      const vendX = rx - ROAD_W / 2 - 3.2;
+      const vend = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 2.8, 1.3),
+        (z / 150) % 2 === 0 ? vendMat1 : vendMat2
+      );
+      vend.position.set(vendX, 1.4, z + 12);
+      vend.castShadow = true;
+      scene.add(vend);
+    }
+  }
+
+  // Dãy quầy hàng ăn uống & bar ven đại lộ bãi biển (Ocean Promenade Kiosks)
+  const kioskNames = ['TACO VICE', 'TIKI BAR', 'ICE CREAM', 'SURF RENT', 'MOJITO'];
+  for (let i = 0; i < 5; i++) {
+    const kz = 90 + i * 105;
+    const kx = BEACH_X - 5;
+    const pal = BUILDING_PALETTES[i % BUILDING_PALETTES.length];
+    const kiosk = new THREE.Group();
+    kiosk.position.set(kx, 0, kz);
+
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.4, 7.2), whiteMat);
+    counter.position.y = 0.7;
+    counter.castShadow = true;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 8.2), awningMats[i % awningMats.length]);
+    roof.position.y = 3.8;
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 1.5),
+      new THREE.MeshBasicMaterial({ map: createNeonSignTexture(kioskNames[i], pal.hex), side: THREE.DoubleSide })
+    );
+    sign.position.set(2.65, 4.6, 0);
+    sign.rotation.y = Math.PI / 2;
+
+    // 4 cột gỗ chống mái
+    for (const dx of [-1.9, 1.9]) {
+      for (const dz of [-3.3, 3.3]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.8, 6), woodMat);
+        post.position.set(dx, 1.9, dz);
+        kiosk.add(post);
+      }
+    }
+    kiosk.add(counter, roof, sign);
+    scene.add(kiosk);
+  }
+
+  // ==================== CẦU TÀU GỖ VƯƠN RA BIỂN & CHÒI CỨU HỘ MIAMI ====================
+  const pierGroup = new THREE.Group();
+  pierGroup.position.set(WATER_X + 34, 0, 300);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(76, 0.6, 14), woodMat);
+  deck.position.y = 1.6;
+  deck.receiveShadow = true;
+  pierGroup.add(deck);
+  for (let px = -32; px <= 32; px += 10) {
+    for (const pz of [-6.2, 6.2]) {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 4.5, 6), woodMat);
+      piling.position.set(px, 0.4, pz);
+      const lamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.38, 6, 6),
+        new THREE.MeshBasicMaterial({ color: px % 20 === 0 ? 0xff2a85 : 0x00f0ff })
+      );
+      lamp.position.set(px, 3.8, pz);
+      const lPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 5), metalMat);
+      lPole.position.set(px, 2.7, pz);
+      pierGroup.add(piling, lPole, lamp);
+    }
+  }
+  scene.add(pierGroup);
+
+  // 2 Chòi cứu hộ bãi biển (Lifeguard Towers)
+  for (const lz of [165, 445]) {
+    const tower = new THREE.Group();
+    tower.position.set(BEACH_X + 68, 0, lz);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.0, 3.8), whiteMat);
+    cabin.position.y = 4.6;
+    cabin.castShadow = true;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.4, 4), new THREE.MeshStandardMaterial({ color: 0xff2a55 }));
+    roof.position.y = 6.7;
+    roof.rotation.y = Math.PI / 4;
+    for (const lx of [-1.5, 1.5]) {
+      for (const lzOff of [-1.5, 1.5]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.4, 0.25), woodMat);
+        leg.position.set(lx, 1.7, lzOff);
+        tower.add(leg);
+      }
+    }
+    tower.add(cabin, roof);
+    scene.add(tower);
+  }
+
+  // ==================== CÂY DỪA 3D THÂN CONG + ĐÈN ĐƯỜNG + Ô & GHẾ BÃI BIỂN ====================
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
   const leafDarkMat = new THREE.MeshStandardMaterial({ color: 0x04a777, roughness: 0.65 });
   const leafBrightMat = new THREE.MeshStandardMaterial({ color: 0x06e6a8, roughness: 0.6 });
@@ -505,9 +802,7 @@ export function buildViceWorld(scene) {
     let curZ = 0;
 
     for (let s = 0; s < segs; s++) {
-      const rBot = 0.56 - s * 0.08;
-      const rTop = 0.48 - s * 0.08;
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 7), trunkMat);
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.48 - s * 0.08, 0.56 - s * 0.08, segH, 7), trunkMat);
       const tilt = 0.09 + s * 0.07;
       seg.position.set(
         curX + Math.cos(leanDir) * Math.sin(tilt) * segH * 0.5,
@@ -526,7 +821,6 @@ export function buildViceWorld(scene) {
 
     const crown = new THREE.Group();
     crown.position.set(curX, curY, curZ);
-    // 2 lớp tán lá dừa (lớp dưới rủ rộng + lớp trên vươn cao)
     for (let layer = 0; layer < 2; layer++) {
       const count = layer === 0 ? 7 : 5;
       const len = layer === 0 ? 4.8 : 3.6;
@@ -549,22 +843,21 @@ export function buildViceWorld(scene) {
   }
 
   for (let z = 30; z < WORLD_D - 25; z += 44) {
-    addCurvedPalmTree(BEACH_X - 6, z);
-    if (rand() > 0.3) addCurvedPalmTree(BEACH_X + 20 + rand() * 24, z + (rand() - 0.5) * 14);
+    addCurvedPalmTree(BEACH_X + 6, z);
+    if (rand() > 0.3) addCurvedPalmTree(BEACH_X + 26 + rand() * 20, z + (rand() - 0.5) * 14);
   }
 
-  // Đèn đường Neon phát sáng dọc đường
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c2440, metalness: 0.7, roughness: 0.3 });
+  // Đèn đường Neon
   const bulbPink = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
   const bulbCyan = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
   for (const rx of VERTICAL_ROADS) {
     for (let z = 45; z < WORLD_D - 40; z += 72) {
       if (HORIZONTAL_ROADS.some((rz) => Math.abs(z - rz) < ROAD_W * 0.9)) continue;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 9.2, 6), poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 9.2, 6), metalMat);
       pole.position.set(rx + ROAD_W / 2 + 2.0, 4.6, z);
       scene.add(pole);
 
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 0.2), poleMat);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 0.2), metalMat);
       arm.position.set(rx + ROAD_W / 2 + 1.0, 9.1, z);
       scene.add(arm);
 
@@ -574,55 +867,54 @@ export function buildViceWorld(scene) {
     }
   }
 
-  // Ô che nắng + Ghế nằm bãi biển (Beach Loungers)
+  // Ô che nắng + Ghế nằm bãi biển
   const umbrellaColors = [0xff2a85, 0x00f0ff, 0xff8a00, 0xffe66d, 0xb967ff];
-  const chairMat = new THREE.MeshStandardMaterial({ color: 0xf8f9fa, roughness: 0.6 });
-  for (let z = 48; z < WORLD_D - 45; z += 54) {
-    const ux = BEACH_X + 54 + (rand() - 0.5) * 18;
+  for (let z = 48; z < WORLD_D - 45; z += 52) {
+    const ux = BEACH_X + 52 + (rand() - 0.5) * 16;
     const uColor = umbrellaColors[Math.floor(rand() * umbrellaColors.length)];
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.8, 6), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.8, 6), metalMat);
     pole.position.set(ux, 1.9, z);
-    scene.add(pole);
-
     const top = new THREE.Mesh(
       new THREE.ConeGeometry(3.3, 1.15, 8),
       new THREE.MeshStandardMaterial({ color: uColor, roughness: 0.55 })
     );
     top.position.set(ux, 3.8, z);
     top.castShadow = true;
-    scene.add(top);
+    scene.add(pole, top);
 
-    // 2 ghế nằm bãi biển dưới ô
     for (const dz of [-1.4, 1.4]) {
-      const lounger = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 1.1), chairMat);
+      const lounger = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 1.1), whiteMat);
       lounger.position.set(ux + 1.2, 0.32, z + dz);
-      scene.add(lounger);
       const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 1.08), new THREE.MeshStandardMaterial({ color: uColor }));
       back.position.set(ux + 0.1, 0.72, z + dz);
       back.rotation.z = 0.55;
-      scene.add(back);
+      scene.add(lounger, back);
     }
   }
 
-  // Vật thể đường phố 3D có thể tông văng
-  const props = [];
+  // Vật thể vỉa hè có thể tông văng (Trụ cứu hỏa đỏ, Cọc tiêu, Thùng hàng, Thùng rác)
   const coneGeo = new THREE.ConeGeometry(0.65, 1.5, 6);
   const coneMat = new THREE.MeshStandardMaterial({ color: 0xff6b00, emissive: 0x772200 });
   const crateGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
   const crateMat = new THREE.MeshStandardMaterial({ color: 0x5c3c6b, emissive: 0x330a45 });
+  const hydrantGeo = new THREE.CylinderGeometry(0.4, 0.45, 1.3, 8);
+  const hydrantMat = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0x440011, metalness: 0.5 });
 
   for (const rx of VERTICAL_ROADS) {
-    for (let z = 45; z < WORLD_D - 45; z += 78) {
-      if (HORIZONTAL_ROADS.some((rz) => Math.abs(z - rz) < ROAD_W * 0.9)) continue;
-      const isCone = rand() > 0.45;
-      const mesh = new THREE.Mesh(isCone ? coneGeo : crateGeo, isCone ? coneMat : crateMat);
+    for (let z = 38; z < WORLD_D - 38; z += 44) {
+      if (HORIZONTAL_ROADS.some((rz) => Math.abs(z - rz) < ROAD_W * 0.85)) continue;
+      const pick = rand();
+      const mesh = new THREE.Mesh(
+        pick < 0.35 ? hydrantGeo : pick < 0.7 ? coneGeo : crateGeo,
+        pick < 0.35 ? hydrantMat : pick < 0.7 ? coneMat : crateMat
+      );
       const side = rand() > 0.5 ? 1 : -1;
-      const px = rx + side * (ROAD_W / 2 + 2.5);
-      mesh.position.set(px, isCone ? 0.75 : 0.7, z);
+      const px = rx + side * (ROAD_W / 2 + 1.8);
+      const baseY = 0.7;
+      mesh.position.set(px, baseY, z);
       mesh.castShadow = true;
       scene.add(mesh);
-      props.push({ mesh, x: px, z, vx: 0, vz: 0, radius: 0.9, baseY: isCone ? 0.75 : 0.7 });
+      props.push({ mesh, x: px, z, vx: 0, vz: 0, radius: 0.9, baseY });
     }
   }
 
@@ -685,11 +977,16 @@ export function buildViceWorld(scene) {
   }
 
   function updateWorld(dt, timeSec, focusX, focusZ) {
-    // Đẩy shadow camera theo vị trí người chơi để bóng đổ dài luôn sắc nét quanh nhân vật
     if (typeof focusX === 'number' && typeof focusZ === 'number') {
       sunLight.position.set(focusX + 140, 125, focusZ - 45);
       sunLight.target.position.set(focusX, 0, focusZ);
     }
+
+    // Chu kỳ đèn giao thông Đỏ -> Xanh -> Vàng
+    const cycle = timeSec % 9;
+    trafficGreenMat.color.setHex(cycle < 4.5 ? 0x00ff88 : 0x002916);
+    trafficYellowMat.color.setHex(cycle >= 4.5 && cycle < 6 ? 0xffe600 : 0x2e2600);
+    trafficRedMat.color.setHex(cycle >= 6 ? 0xff1744 : 0x33000a);
 
     // Sóng biển 3D nhấp nhô theo vertex
     const pos = waterGeo.attributes.position;
@@ -701,13 +998,11 @@ export function buildViceWorld(scene) {
     }
     pos.needsUpdate = true;
 
-    // Tán dừa đung đưa
     for (let i = 0; i < palmGroups.length; i++) {
       const p = palmGroups[i];
       p.crown.rotation.z = Math.sin(timeSec * 1.6 + p.phase) * 0.08;
     }
 
-    // Vật thể đường phố bị tông
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
       if (Math.abs(p.vx) > 0.2 || Math.abs(p.vz) > 0.2) {
